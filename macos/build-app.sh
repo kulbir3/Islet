@@ -2,17 +2,20 @@
 # Builds Islet and wraps it in build/Islet.app (needed so macOS can ask for
 # permission to talk to Spotify / Music).
 #
-# UNIVERSAL=1 ./build-app.sh   builds for both Apple Silicon and Intel
+#   ./build-app.sh                     release build for this Mac
+#   CONFIG=debug ./build-app.sh        debug build
+#   UNIVERSAL=1 ./build-app.sh         Apple Silicon + Intel in one app
 set -euo pipefail
 cd "$(dirname "$0")"
 
+CONFIG="${CONFIG:-release}"
+ARCHS=()
 if [ "${UNIVERSAL:-0}" = "1" ]; then
-    swift build -c release --arch arm64 --arch x86_64
-    BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Islet"
-else
-    swift build -c release
-    BIN="$(swift build -c release --show-bin-path)/Islet"
+    ARCHS=(--arch arm64 --arch x86_64)
 fi
+
+swift build -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"}
+BIN="$(swift build -c "$CONFIG" ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/Islet"
 
 APP=build/Islet.app
 rm -rf "$APP"
@@ -21,5 +24,5 @@ cp "$BIN" "$APP/Contents/MacOS/Islet"
 cp Info.plist "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 
-echo "Built $APP"
+echo "Built $APP ($CONFIG)"
 echo "Run it with:  open $APP"

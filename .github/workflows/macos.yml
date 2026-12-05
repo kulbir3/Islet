@@ -1,6 +1,7 @@
 name: macOS
 
-# Builds the Mac version (macos/) into a universal Islet.app and uploads it as a zip.
+# Builds the Mac version (macos/) as a universal Islet.app, in Debug and Release,
+# and uploads each as a .zip and a .dmg.
 # Only runs when something in macos/ or this workflow changes.
 on:
   push:
@@ -19,7 +20,13 @@ permissions:
 
 jobs:
   build:
+    name: build (${{ matrix.config }})
     runs-on: macos-15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [debug, release]
 
     steps:
       - name: Checkout Repository
@@ -36,9 +43,10 @@ jobs:
         run: echo "::add-matcher::.github/swift-matcher.json"
 
       # Apple Silicon and Intel in one app
-      - name: Build Islet.app
+      - name: Build Islet.app (${{ matrix.config }})
         working-directory: macos
         env:
+          CONFIG: ${{ matrix.config }}
           UNIVERSAL: '1'
         run: ./build-app.sh
 
@@ -48,13 +56,20 @@ jobs:
           lipo -info build/Islet.app/Contents/MacOS/Islet
           codesign --verify --verbose build/Islet.app
 
-      - name: Zip The App
+      - name: Package (zip and dmg)
         working-directory: macos/build
-        run: ditto -c -k --keepParent Islet.app Islet-macOS.zip
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: |
+          ditto -c -k --keepParent Islet.app "Islet-macOS-$CONFIG.zip"
+          hdiutil create -volname "Islet" -srcfolder Islet.app -ov -format UDZO "Islet-macOS-$CONFIG.dmg"
+          ls -lh Islet-macOS-*
 
-      - name: Upload Islet.app
+      - name: Upload Islet (${{ matrix.config }})
         uses: actions/upload-artifact@v4
         with:
-          name: Islet-macOS
-          path: macos/build/Islet-macOS.zip
+          name: Islet-macOS-${{ matrix.config }}
+          path: |
+            macos/build/Islet-macOS-${{ matrix.config }}.zip
+            macos/build/Islet-macOS-${{ matrix.config }}.dmg
           if-no-files-found: error
