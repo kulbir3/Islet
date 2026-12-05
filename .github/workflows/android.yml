@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set Up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -77,6 +77,7 @@ jobs:
           echo "ISLET_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build ${{ matrix.variant }} APK
+        shell: bash
         run: ./gradlew --no-daemon assemble${{ matrix.variant == 'release' && 'Release' || 'Debug' }} 2>&1 | tee build.log
 
       # Repeats the main error lines as annotations, so they can be read without opening the log

@@ -3,7 +3,6 @@ package com.islet.android
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -45,7 +44,7 @@ class IslandController(private val context: Context) {
     private val listenerComponent = ComponentName(context, MediaListenerService::class.java)
 
     // What the buttons in the island do
-    private val actions = object : IslandView.Actions {
+    private val actions: IslandView.Actions = object : IslandView.Actions {
         override fun onPrevious() {
             chosen?.transportControls?.skipToPrevious()
         }
@@ -71,7 +70,7 @@ class IslandController(private val context: Context) {
         }
     }
 
-    private val view = IslandView(ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault), actions)
+    private val view: IslandView = IslandView(ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault), actions)
     private var attached = false
 
     // Media state
@@ -88,19 +87,19 @@ class IslandController(private val context: Context) {
     private var lyricsStatus = LyricsStatus.IDLE
     private var artFallback: Runnable? = null
 
-    private val callback = object : MediaController.Callback() {
+    private val callback: MediaController.Callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = reselect()
         override fun onMetadataChanged(metadata: MediaMetadata?) = reselect()
         override fun onSessionDestroyed() = reselect()
     }
 
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+    private val sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         onSessions(controllers ?: emptyList())
     }
 
-    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> pull() }
+    private val prefListener: SharedPreferences.OnSharedPreferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> pull() }
 
-    private val tickRunnable = object : Runnable {
+    private val tickRunnable: Runnable = object : Runnable {
         override fun run() {
             if (attached && view.expanded) {
                 pushProgress()
@@ -151,7 +150,7 @@ class IslandController(private val context: Context) {
 
     // region Media sessions
 
-    private fun reselect() {
+    private fun reselect(): Unit {
         val list = try {
             sessionManager.getActiveSessions(listenerComponent)
         } catch (e: SecurityException) {
@@ -187,7 +186,7 @@ class IslandController(private val context: Context) {
     }
 
     /** Reads the chosen session and updates the island. */
-    private fun pull() {
+    private fun pull(): Unit {
         val c = chosen
         val md = c?.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
