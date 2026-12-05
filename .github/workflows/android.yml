@@ -1,0 +1,106 @@
+name: Android
+
+# Builds the Android version (android/) as a Debug and a Release APK and uploads both.
+# Only runs when something in android/ or this workflow changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+      - '.github/kotlin-matcher.json'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+      - '.github/kotlin-matcher.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.variant }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [debug, release]
+
+    # Release signing key. Add these four under Settings > Secrets and variables > Actions.
+    # Without them the release APK is signed with a cached debug key, which still installs.
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set Up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Turns Kotlin compiler errors into annotations on the files
+      - name: Add Kotlin Problem Matcher
+        working-directory: ${{ github.workspace }}
+        run: echo "::add-matcher::.github/kotlin-matcher.json"
+
+      # Keeps the fallback signing key the same between runs, so updates install over each other
+      - name: Cache Fallback Signing Key
+        if: env.KEYSTORE_BASE64 == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-fallback-signing-key-v1
+
+      - name: Decode Release Key
+        if: matrix.variant == 'release' && env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/islet-release.jks"
+          echo "ISLET_KEYSTORE_PATH=$RUNNER_TEMP/islet-release.jks" >> "$GITHUB_ENV"
+          echo "ISLET_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ISLET_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ISLET_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build ${{ matrix.variant }} APK
+        run: ./gradlew --no-daemon assemble${{ matrix.variant == 'release' && 'Release' || 'Debug' }} 2>&1 | tee build.log
+
+      # Repeats the main error lines as annotations, so they can be read without opening the log
+      - name: Report Build Errors
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|Execution failed|Could not |not found|FAILED" build.log | head -25 | while IFS= read -r line; do
+            echo "::error::${line:0:400}"
+          done
+
+      - name: Name The APK
+        run: |
+          APK=$(ls app/build/outputs/apk/${{ matrix.variant }}/*.apk | head -1)
+          cp "$APK" "Islet-android-${{ matrix.variant }}.apk"
+
+      - name: Check The APK
+        run: |
+          ls -lh Islet-android-${{ matrix.variant }}.apk
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "Islet-android-${{ matrix.variant }}.apk" | head -3
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Islet-android-${{ matrix.variant }}
+          path: android/Islet-android-${{ matrix.variant }}.apk
+          if-no-files-found: error
