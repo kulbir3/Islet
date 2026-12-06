@@ -1,0 +1,21 @@
+package com.islet.android.youtube
+
+/** A YouTube Music track as shown in search results and playlists. */
+data class YtSong(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String?,
+    val durationMs: Long
+)
+
+/** A public playlist with its tracks. [isTruncated] is true when the playlist was longer than what was loaded. */
+data class YtPlaylist(
+    val id: String,
+    val title: String,
+    val creator: String,
+    val thumbnailUrl: String?,
+    val trackCount: Long,
+    val tracks: List<YtSong>,
+    val isTruncated: Boolean
+)

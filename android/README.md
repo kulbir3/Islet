@@ -7,6 +7,21 @@ previous / play / next buttons.
 It works with any music app that shows a media notification: Spotify, YouTube Music, Apple Music,
 VLC, a browser, and so on.
 
+## YouTube Music and downloads
+
+Islet can also search YouTube Music, play songs itself, and download them. It is the same code as
+the YouTube support in PixelPlay.
+
+- Search songs, or paste a public playlist link to open it
+- Tap a song to play it; the island shows it like any other player
+- Download one song or a whole playlist; files go to `Music/Islet`
+- The Downloads page lists active, finished, failed and cancelled downloads, with progress, cancel and retry
+- Long downloads run as several 16 MiB range requests and carry on from the last byte after an error
+
+YouTube access depends on [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0),
+so distributing this app means following the GPL-3.0 terms too. YouTube changes its internals often: if songs stop loading, updating that
+dependency is the first thing to try.
+
 ## Set up
 
 1. Install the APK and open **Islet**.
@@ -40,4 +55,5 @@ you have to uninstall the old version first.
 
 - Bars are animated, not tied to the real audio
 - It also shows over full-screen video and in landscape
+- Downloaded songs don't get the cover embedded into the file (PixelPlay does)
 - Notifications, timer, file shelf and the other Windows features

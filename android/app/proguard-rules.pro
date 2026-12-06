@@ -1,1 +1,15 @@
-# Islet has no reflection, so the default rules are enough.
+# NewPipeExtractor (YouTube Music) and the JavaScript engine it uses
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.JavaToJSONConverters
+-dontwarn org.mozilla.javascript.tools.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn java.beans.**
+
+# Download records are saved as JSON with Gson, which needs the real field names
+-keep class com.islet.android.youtube.DownloadRecord { *; }
+-keep class com.islet.android.youtube.DownloadState { *; }
+-keepattributes Signature
+-keepattributes *Annotation*

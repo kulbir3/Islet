@@ -59,6 +59,16 @@ class MainActivity : Activity() {
         toggle.setPadding(0, dp(32), 0, 0)
         root.addView(toggle)
 
+        // YouTube Music
+        root.addView(text("YouTube Music", 20f, Color.WHITE, bold = true).also { it.setPadding(0, dp(40), 0, 0) })
+        root.addView(text("Search songs and playlists, play them here, and download them to Music/Islet.", 13f, Color.argb(150, 255, 255, 255)))
+        root.addView(button("Search and play") {
+            startActivity(Intent(this, YoutubeActivity::class.java))
+        })
+        root.addView(button("Downloads") {
+            startActivity(Intent(this, YoutubeActivity::class.java).putExtra(YoutubeActivity.EXTRA_DOWNLOADS, true))
+        })
+
         summary = text("", 14f, Color.argb(190, 255, 255, 255)).also { it.setPadding(0, dp(24), 0, 0) }
         root.addView(summary)
 
