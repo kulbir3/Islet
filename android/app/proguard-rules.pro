@@ -13,3 +13,7 @@
 -keep class com.islet.android.youtube.DownloadState { *; }
 -keepattributes Signature
 -keepattributes *Annotation*
+-keep class com.islet.android.youtube.Playlist { *; }
+-keep class com.islet.android.youtube.YtSong { *; }
+-keep class com.islet.android.youtube.LyricsRepository$Saved { *; }
+-keep class com.islet.android.youtube.LyricsRepository$Line { *; }

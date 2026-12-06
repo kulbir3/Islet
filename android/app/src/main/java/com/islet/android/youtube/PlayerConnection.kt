@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -17,7 +18,15 @@ import kotlinx.coroutines.flow.asStateFlow
 /** The app's remote control for [PlaybackService]. Connects the first time something is played. */
 class PlayerConnection(private val context: Context) {
 
-    data class Now(val title: String, val artist: String, val artworkUrl: String?, val isPlaying: Boolean)
+    data class Now(
+        val videoId: String,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val durationMs: Long,
+        val artworkUrl: String?,
+        val isPlaying: Boolean
+    )
 
     private val _now = MutableStateFlow<Now?>(null)
     val now: StateFlow<Now?> = _now.asStateFlow()
@@ -30,13 +39,19 @@ class PlayerConnection(private val context: Context) {
         override fun onEvents(player: Player, events: Player.Events) = refresh(player)
     }
 
-    /** Plays [songs] as a queue, starting at [index]. Must be called on the main thread. */
+    /**
+     * Plays [songs] as a queue, starting at [index]. A song that is already downloaded plays from
+     * its file; the others stream. Must be called on the main thread.
+     */
     fun playSongs(songs: List<YtSong>, index: Int) {
         if (songs.isEmpty()) return
+        val store = YoutubeServices.get(context).store
         val items = songs.map { song ->
+            val file = store.get(song.videoId)?.takeIf { it.state == DownloadState.DONE }?.fileUri
+            val uri = file ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
             MediaItem.Builder()
                 .setMediaId(song.videoId)
-                .setUri(YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
+                .setUri(Uri.parse(uri))
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(song.title)
@@ -78,6 +93,17 @@ class PlayerConnection(private val context: Context) {
         }
     }
 
+    /** Where playback is now, in milliseconds. 0 when nothing is loaded. */
+    fun positionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+
+    /** Length of the current song in milliseconds, or 0 when not known yet. */
+    fun durationMs(): Long {
+        val d = controller?.duration ?: return 0L
+        return if (d == C.TIME_UNSET || d < 0) 0L else d
+    }
+
+    fun seekTo(positionMs: Long) = withController { c -> c.seekTo(positionMs.coerceAtLeast(0L)) }
+
     fun togglePlayPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
     fun next() = withController { c -> c.seekToNextMediaItem() }
     fun previous() = withController { c -> c.seekToPreviousMediaItem() }
@@ -112,8 +138,11 @@ class PlayerConnection(private val context: Context) {
             null
         } else {
             Now(
+                videoId = item.mediaId,
                 title = item.mediaMetadata.title?.toString().orEmpty(),
                 artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
+                durationMs = item.mediaMetadata.durationMs ?: 0L,
                 artworkUrl = item.mediaMetadata.artworkUri?.toString(),
                 isPlaying = player.isPlaying
             )

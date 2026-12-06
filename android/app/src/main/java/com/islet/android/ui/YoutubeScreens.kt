@@ -3,6 +3,7 @@ package com.islet.android.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -24,16 +25,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -54,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,21 +81,35 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.islet.android.R
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.PlayerConnection
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
+import com.islet.android.youtube.toSong
 import kotlinx.coroutines.launch
 
 // region App shell
 
+/**
+ * Two tabs, YouTube Music (search) and Library. Downloads and a playlist open on top of the tabs,
+ * and the player with lyrics opens over everything.
+ */
 @Composable
 fun YoutubeApp(startOnDownloads: Boolean) {
     val context = LocalContext.current
     val services = remember { YoutubeServices.get(context) }
+    val library: LibraryViewModel = viewModel()
+
     var tab by rememberSaveable { mutableIntStateOf(if (startOnDownloads) 1 else 0) }
-    val records by services.downloads.records.collectAsStateWithLifecycle()
+    // null, "downloads", or "playlist:<id>"
+    var overlay by rememberSaveable { mutableStateOf<String?>(if (startOnDownloads) "downloads" else null) }
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    var songToAdd by remember { mutableStateOf<YtSong?>(null) }
+
+    val playlists by library.playlists.collectAsStateWithLifecycle()
+    val activeCount by library.activeDownloads.collectAsStateWithLifecycle()
     val now by services.player.now.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -102,39 +125,89 @@ fun YoutubeApp(startOnDownloads: Boolean) {
         }
     }
 
-    val activeCount = records.count { it.isActive }
+    BackHandler(enabled = overlay != null && !showPlayer) { overlay = null }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            Column {
-                now?.let { MiniPlayer(it, services.player) }
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = tab == 0,
-                        onClick = { tab = 0 },
-                        icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        label = { Text("Search") }
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                Column {
+                    now?.let { MiniPlayer(it, services.player, onOpen = { showPlayer = true }) }
+                    NavigationBar {
+                        NavigationBarItem(
+                            selected = tab == 0,
+                            onClick = { tab = 0; overlay = null },
+                            icon = {
+                                Icon(
+                                    painterResource(R.drawable.ic_ytmusic),
+                                    contentDescription = null,
+                                    tint = Color.Unspecified,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            },
+                            label = { Text("YouTube Music") }
+                        )
+                        NavigationBarItem(
+                            selected = tab == 1,
+                            onClick = { tab = 1; overlay = null },
+                            icon = {
+                                BadgedBox(badge = { if (activeCount > 0) Badge { Text("$activeCount") } }) {
+                                    Icon(Icons.Rounded.LibraryMusic, contentDescription = null)
+                                }
+                            },
+                            label = { Text("Library") }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                val current = overlay
+                when {
+                    current == "downloads" -> DownloadsScreen(
+                        onMessage = showMessage,
+                        onBack = { overlay = null },
+                        onAddToPlaylist = { songToAdd = it }
                     )
-                    NavigationBarItem(
-                        selected = tab == 1,
-                        onClick = { tab = 1 },
-                        icon = { Icon(Icons.Rounded.Download, contentDescription = null) },
-                        label = { Text(if (activeCount > 0) "Downloads ($activeCount)" else "Downloads") }
+                    current != null && current.startsWith("playlist:") -> PlaylistScreen(
+                        id = current.removePrefix("playlist:"),
+                        onBack = { overlay = null },
+                        onMessage = showMessage,
+                        onAddToPlaylist = { songToAdd = it }
+                    )
+                    tab == 0 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
+                    else -> LibraryScreen(
+                        onOpenPlaylist = { overlay = "playlist:$it" },
+                        onOpenDownloads = { overlay = "downloads" },
+                        onAddToPlaylist = { songToAdd = it }
                     )
                 }
             }
         }
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            if (tab == 0) SearchScreen(showMessage) else DownloadsScreen(showMessage)
+
+        if (showPlayer) NowPlayingScreen(onClose = { showPlayer = false })
+
+        songToAdd?.let { song ->
+            AddToPlaylistDialog(
+                song = song,
+                playlists = playlists,
+                onPick = { playlist ->
+                    showMessage(library.addToPlaylist(playlist.id, song))
+                    songToAdd = null
+                },
+                onCreate = { name ->
+                    showMessage(library.addToNewPlaylist(name, song))
+                    songToAdd = null
+                },
+                onDismiss = { songToAdd = null }
+            )
         }
     }
 }
 
 @Composable
-private fun MiniPlayer(now: PlayerConnection.Now, player: PlayerConnection) {
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+private fun MiniPlayer(now: PlayerConnection.Now, player: PlayerConnection, onOpen: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -165,7 +238,11 @@ private fun MiniPlayer(now: PlayerConnection.Now, player: PlayerConnection) {
 // region Search
 
 @Composable
-fun SearchScreen(onMessage: (String) -> Unit, vm: SearchViewModel = viewModel()) {
+fun SearchScreen(
+    onMessage: (String) -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit,
+    vm: SearchViewModel = viewModel()
+) {
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -204,7 +281,8 @@ fun SearchScreen(onMessage: (String) -> Unit, vm: SearchViewModel = viewModel())
                         downloads = downloads,
                         header = null,
                         onPlay = { index -> vm.play(ui.songs, index) },
-                        onDownload = { onMessage(vm.download(it)) }
+                        onDownload = { onMessage(vm.download(it)) },
+                        onAddToPlaylist = onAddToPlaylist
                     )
                 }
             }
@@ -224,7 +302,8 @@ fun SearchScreen(onMessage: (String) -> Unit, vm: SearchViewModel = viewModel())
                         )
                     },
                     onPlay = { index -> vm.play(playlist.tracks, index) },
-                    onDownload = { onMessage(vm.download(it)) }
+                    onDownload = { onMessage(vm.download(it)) },
+                    onAddToPlaylist = onAddToPlaylist
                 )
             }
         }
@@ -237,21 +316,36 @@ private fun SongList(
     downloads: Map<String, DownloadRecord>,
     header: (@Composable () -> Unit)?,
     onPlay: (Int) -> Unit,
-    onDownload: (YtSong) -> Unit
+    onDownload: (YtSong) -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         if (header != null) item(key = "header") { header() }
         items(songs.size, key = { songs[it].videoId }) { index ->
             val song = songs[index]
-            SongRow(song, downloads[song.videoId], onClick = { onPlay(index) }, onDownload = { onDownload(song) })
+            SongRow(
+                song = song,
+                record = downloads[song.videoId],
+                onClick = { onPlay(index) },
+                onDownload = { onDownload(song) },
+                onAddToPlaylist = { onAddToPlaylist(song) }
+            )
         }
     }
 }
 
+/** One song: cover, title, artist and length, a download button and an add-to-playlist button. */
 @Composable
-private fun SongRow(song: YtSong, record: DownloadRecord?, onClick: () -> Unit, onDownload: () -> Unit) {
+internal fun SongRow(
+    song: YtSong,
+    record: DownloadRecord?,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    extraAction: (@Composable () -> Unit)? = null
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Cover(song.thumbnailUrl, 52)
@@ -267,20 +361,27 @@ private fun SongRow(song: YtSong, record: DownloadRecord?, onClick: () -> Unit, 
         }
         when {
             record?.isActive == true -> {
-                if (record.state == DownloadState.RUNNING && record.percent > 0) {
-                    CircularProgressIndicator(progress = { record.percent / 100f }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                } else {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (record.state == DownloadState.RUNNING && record.percent > 0) {
+                        CircularProgressIndicator(progress = { record.percent / 100f }, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    } else {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
                 }
-                Spacer(Modifier.size(12.dp))
             }
             record?.state == DownloadState.DONE -> {
-                Icon(Icons.Rounded.DownloadDone, contentDescription = "Downloaded", tint = Color(0xFF4CAF50), modifier = Modifier.padding(12.dp))
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.DownloadDone, contentDescription = "Downloaded", tint = Color(0xFF4CAF50))
+                }
             }
             else -> IconButton(onClick = onDownload) {
                 Icon(Icons.Rounded.Download, contentDescription = "Download")
             }
         }
+        IconButton(onClick = onAddToPlaylist) {
+            Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
+        }
+        extraAction?.invoke()
     }
 }
 
@@ -327,7 +428,12 @@ private fun PlaylistHeader(
 // region Downloads
 
 @Composable
-fun DownloadsScreen(onMessage: (String) -> Unit, vm: DownloadsViewModel = viewModel()) {
+fun DownloadsScreen(
+    onMessage: (String) -> Unit,
+    onBack: (() -> Unit)?,
+    onAddToPlaylist: (YtSong) -> Unit,
+    vm: DownloadsViewModel = viewModel()
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val message by vm.messages.collectAsStateWithLifecycle()
 
@@ -340,9 +446,14 @@ fun DownloadsScreen(onMessage: (String) -> Unit, vm: DownloadsViewModel = viewMo
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+            } else {
+                Spacer(Modifier.size(12.dp))
+            }
             Text("Downloads", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             val canClear = state.completed.isNotEmpty() || state.failed.isNotEmpty() || state.cancelled.isNotEmpty()
             TextButton(onClick = vm::clearFinished, enabled = canClear) { Text("Clear history") }
@@ -411,7 +522,12 @@ fun DownloadsScreen(onMessage: (String) -> Unit, vm: DownloadsViewModel = viewMo
                 item(key = "h_done") { SectionHeader("Downloaded", null) {} }
                 items(state.completed, key = { "d_" + it.videoId }) { record ->
                     DownloadRow(record, onClick = { vm.play(record) }) {
-                        IconButton(onClick = { vm.remove(record) }) { Icon(Icons.Rounded.Close, contentDescription = "Remove from list") }
+                        Row {
+                            IconButton(onClick = { onAddToPlaylist(record.toSong()) }) {
+                                Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
+                            }
+                            IconButton(onClick = { vm.remove(record) }) { Icon(Icons.Rounded.Close, contentDescription = "Remove from list") }
+                        }
                     }
                 }
                 item(key = "location_hint") {
@@ -428,7 +544,7 @@ fun DownloadsScreen(onMessage: (String) -> Unit, vm: DownloadsViewModel = viewMo
 }
 
 @Composable
-private fun SectionHeader(title: String, actionLabel: String?, onAction: () -> Unit) {
+internal fun SectionHeader(title: String, actionLabel: String?, onAction: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -487,7 +603,7 @@ private fun formatSpeed(bytesPerSec: Long): String =
 // region Shared bits
 
 @Composable
-private fun Cover(url: String?, sizeDp: Int) {
+internal fun Cover(url: String?, sizeDp: Int) {
     val shape = RoundedCornerShape(8.dp)
     if (url.isNullOrBlank()) {
         Box(
@@ -507,16 +623,44 @@ private fun Cover(url: String?, sizeDp: Int) {
 }
 
 @Composable
-private fun Centered(text: String) {
+internal fun Centered(text: String) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-private fun formatDuration(ms: Long): String? {
+internal fun formatDuration(ms: Long): String? {
     if (ms <= 0) return null
     val s = ms / 1000
     return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** A one-line text box in a dialog, for naming or renaming a playlist. */
+@Composable
+internal fun NameDialog(
+    title: String,
+    initial: String,
+    confirmLabel: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                singleLine = true,
+                label = { Text("Name") }
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onConfirm(name.trim()) }) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 // endregion

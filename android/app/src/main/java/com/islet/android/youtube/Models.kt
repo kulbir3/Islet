@@ -19,3 +19,12 @@ data class YtPlaylist(
     val tracks: List<YtSong>,
     val isTruncated: Boolean
 )
+
+/** A finished download as a song, so it can go in queues and playlists like any other. */
+fun DownloadRecord.toSong() = YtSong(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    thumbnailUrl = thumbnailUrl,
+    durationMs = durationMs
+)

@@ -3,12 +3,15 @@ package com.islet.android
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.islet.android.youtube.YoutubeDataSource
+import com.islet.android.youtube.YoutubeIds
 
 /**
  * Plays YouTube Music tracks and downloaded files. Its media session shows up like any other
@@ -32,6 +35,18 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // A downloaded file that was deleted or can't be read: stream the song instead
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                val item = player.currentMediaItem ?: return
+                val uri = item.localConfiguration?.uri ?: return
+                if (uri.scheme == YoutubeIds.PLAYBACK_URI_SCHEME || !YoutubeIds.isValidVideoId(item.mediaId)) return
+                val streamUri = YoutubeIds.PLAYBACK_URI_SCHEME + "://" + item.mediaId
+                player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon().setUri(streamUri).build())
+                player.prepare()
+                player.play()
+            }
+        })
         session = MediaSession.Builder(this, player).build()
     }
 

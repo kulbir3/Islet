@@ -8,37 +8,50 @@ import kotlin.math.roundToInt
 
 data class LyricLine(val timeMs: Long, val text: String)
 
+/** What was found for a song: timed lines, static text, or neither. */
+data class LyricsResult(val synced: List<LyricLine>, val plain: String?) {
+    val isEmpty: Boolean get() = synced.isEmpty() && plain.isNullOrBlank()
+}
+
 /** Synced lyrics from LRCLIB (https://lrclib.net). Call off the main thread. */
 object LyricsService {
 
-    fun fetch(artist: String, title: String, album: String, durationMs: Long): List<LyricLine> {
+    /** Synced lines only. Used by the island. */
+    fun fetch(artist: String, title: String, album: String, durationMs: Long): List<LyricLine> =
+        fetchFull(artist, title, album, durationMs).synced
+
+    /** Synced lyrics when LRCLIB has them, otherwise plain (static) lyrics, otherwise nothing. */
+    fun fetchFull(artist: String, title: String, album: String, durationMs: Long): LyricsResult {
         val query = StringBuilder("artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}")
         if (album.isNotEmpty()) query.append("&album_name=${Uri.encode(album)}")
         if (durationMs > 0) query.append("&duration=${(durationMs / 1000.0).roundToInt()}")
 
+        var plain: String? = null
         try {
             Net.get("https://lrclib.net/api/get?$query")?.let { bytes ->
-                val synced = JSONObject(String(bytes)).text("syncedLyrics")
-                if (synced.isNotEmpty()) return parse(synced)
+                val obj = JSONObject(String(bytes))
+                val synced = obj.text("syncedLyrics")
+                if (synced.isNotEmpty()) return LyricsResult(parse(synced), obj.text("plainLyrics").ifBlank { null })
+                plain = obj.text("plainLyrics").ifBlank { null }
             }
 
-            // No exact match: search and take the closest one that has synced lyrics
+            // No exact match: search and take the closest one with synced lyrics, else one with plain lyrics
             val search = "artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}"
             Net.get("https://lrclib.net/api/search?$search")?.let { bytes ->
                 val results = JSONArray(String(bytes))
                 for (i in 0 until results.length()) {
                     val item = results.optJSONObject(i) ?: continue
-                    val synced = item.text("syncedLyrics")
-                    if (synced.isEmpty()) continue
                     val seconds = item.optDouble("duration", 0.0)
                     if (durationMs > 0 && seconds > 0 && abs(seconds * 1000 - durationMs) > 3000) continue
-                    return parse(synced)
+                    val synced = item.text("syncedLyrics")
+                    if (synced.isNotEmpty()) return LyricsResult(parse(synced), item.text("plainLyrics").ifBlank { null })
+                    if (plain == null) plain = item.text("plainLyrics").ifBlank { null }
                 }
             }
         } catch (e: Exception) {
-            // fall through: no lyrics
+            // fall through with whatever was found
         }
-        return emptyList()
+        return LyricsResult(emptyList(), plain)
     }
 
     private fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name, "")

@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.DownloadSummary
+import com.islet.android.youtube.Playlist
+import com.islet.android.youtube.toSong
 import com.islet.android.youtube.YoutubeIds
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtPlaylist
@@ -168,4 +170,55 @@ class DownloadsViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun fileExists(uri: String): Boolean = runCatching {
         app.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false
     }.getOrDefault(false)
+}
+
+class LibraryViewModel(app: Application) : AndroidViewModel(app) {
+    private val services = YoutubeServices.get(app)
+
+    val playlists: StateFlow<List<Playlist>> = services.playlists.playlists
+
+    /** Songs saved on the device, newest first. */
+    val downloadedSongs: StateFlow<List<DownloadRecord>> = services.downloads.records
+        .map { list -> list.filter { it.state == DownloadState.DONE } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val downloads: StateFlow<Map<String, DownloadRecord>> = services.downloads.records
+        .map { list -> list.associateBy { it.videoId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val activeDownloads: StateFlow<Int> = services.downloads.records
+        .map { list -> list.count { it.isActive } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun createPlaylist(name: String): Playlist = services.playlists.create(name)
+    fun rename(id: String, name: String) = services.playlists.rename(id, name)
+    fun delete(id: String) = services.playlists.delete(id)
+    fun removeFromPlaylist(playlistId: String, videoId: String) = services.playlists.remove(playlistId, videoId)
+
+    /** Returns a short sentence for the snackbar. */
+    fun addToPlaylist(playlistId: String, song: YtSong): String {
+        val playlist = services.playlists.get(playlistId) ?: return "That playlist no longer exists"
+        val added = services.playlists.add(playlistId, listOf(song))
+        return if (added > 0) "Added to \"${playlist.name}\"" else "Already in \"${playlist.name}\""
+    }
+
+    fun addToNewPlaylist(name: String, song: YtSong): String {
+        val playlist = services.playlists.create(name)
+        services.playlists.add(playlist.id, listOf(song))
+        return "Added to \"${playlist.name}\""
+    }
+
+    fun play(songs: List<YtSong>, index: Int) = services.player.playSongs(songs, index)
+
+    fun playDownloaded(records: List<DownloadRecord>, index: Int) =
+        services.player.playSongs(records.map { it.toSong() }, index)
+
+    fun download(song: YtSong): String = services.downloads.enqueue(song).message(song.title)
+
+    fun downloadAll(songs: List<YtSong>, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = withContext(Dispatchers.Default) { services.downloads.enqueueAll(songs).message() }
+            onMessage(message)
+        }
+    }
 }
