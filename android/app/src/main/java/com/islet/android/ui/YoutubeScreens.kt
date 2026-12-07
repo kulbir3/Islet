@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
@@ -379,7 +379,7 @@ internal fun SongRow(
             }
         }
         IconButton(onClick = onAddToPlaylist) {
-            Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
         }
         extraAction?.invoke()
     }
@@ -524,7 +524,7 @@ fun DownloadsScreen(
                     DownloadRow(record, onClick = { vm.play(record) }) {
                         Row {
                             IconButton(onClick = { onAddToPlaylist(record.toSong()) }) {
-                                Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
                             }
                             IconButton(onClick = { vm.remove(record) }) { Icon(Icons.Rounded.Close, contentDescription = "Remove from list") }
                         }

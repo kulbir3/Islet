@@ -43,7 +43,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,8 +65,6 @@ import com.islet.android.LyricsService
 import com.islet.android.youtube.PlayerConnection
 import com.islet.android.youtube.YoutubeServices
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** What the lyrics area is showing. */
 private sealed interface LyricsUi {
@@ -99,7 +96,6 @@ fun NowPlayingScreen(onClose: () -> Unit) {
 @Composable
 private fun NowPlayingContent(now: PlayerConnection.Now, services: YoutubeServices, onClose: () -> Unit) {
     val player = services.player
-    val scope = rememberCoroutineScope()
 
     var showLyrics by rememberSaveable { mutableStateOf(true) }
     var offsetMs by remember(now.videoId) { mutableLongStateOf(0L) }
@@ -132,7 +128,7 @@ private fun NowPlayingContent(now: PlayerConnection.Now, services: YoutubeServic
         )
         value = when {
             result.synced.isNotEmpty() -> LyricsUi.Synced(result.synced)
-            !result.plain.isNullOrBlank() -> LyricsUi.Plain(result.plain!!)
+            !result.plain.isNullOrBlank() -> LyricsUi.Plain(result.plain)
             else -> LyricsUi.None
         }
     }

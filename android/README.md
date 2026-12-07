@@ -12,9 +12,13 @@ VLC, a browser, and so on.
 Islet can also search YouTube Music, play songs itself, and download them. It is the same code as
 the YouTube support in PixelPlay.
 
+- Two tabs: **YouTube Music** (search) and **Library**
 - Search songs, or paste a public playlist link to open it
 - Tap a song to play it; the island shows it like any other player
 - Download one song or a whole playlist; files go to `Music/Islet`
+- **Playlists:** make your own, add songs with the playlist button next to any song, play, rename, delete and download them
+- **Library:** your playlists, your downloaded songs (they play without internet), and a button to the Downloads page
+- **Lyrics:** tap the mini player to open the full player. It shows synced lyrics that follow the song (tap a line to jump there), static lyrics when no synced ones exist, a sync offset for songs that don't line up, and a manual search for wrong matches. Lyrics come from LRCLIB and are saved on the device after the first lookup
 - The Downloads page lists active, finished, failed and cancelled downloads, with progress, cancel and retry
 - Long downloads run as several 16 MiB range requests and carry on from the last byte after an error
 
