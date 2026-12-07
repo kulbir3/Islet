@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.Subject
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Subject
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -225,7 +225,7 @@ private fun PlayerPage(
                 modifier = Modifier.weight(1f)
             )
             CircleButton(onClick = onLyrics, size = 46.dp, container = colors.tonal) {
-                Icon(Icons.Rounded.Subject, contentDescription = "Lyrics", tint = Color.White)
+                Icon(Icons.AutoMirrored.Rounded.Subject, contentDescription = "Lyrics", tint = Color.White)
             }
             Spacer(Modifier.width(8.dp))
             CircleButton(onClick = onAdd, size = 46.dp, container = colors.tonal) {
