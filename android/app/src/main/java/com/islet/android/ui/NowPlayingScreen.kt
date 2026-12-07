@@ -1,6 +1,9 @@
 package com.islet.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,31 +17,39 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Subject
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -49,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -56,52 +68,68 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.islet.android.LyricLine
 import com.islet.android.LyricsService
 import com.islet.android.youtube.PlayerConnection
 import com.islet.android.youtube.YoutubeServices
+import com.islet.android.youtube.YtSong
 import kotlinx.coroutines.delay
 
 /** What the lyrics area is showing. */
 private sealed interface LyricsUi {
     data object Loading : LyricsUi
-    data class Synced(val lines: List<LyricLine>) : LyricsUi
-    data class Plain(val text: String) : LyricsUi
+    data class Loaded(val synced: List<LyricLine>, val plain: String?) : LyricsUi
     data object None : LyricsUi
 }
 
-/** The full-screen player: cover, controls and lyrics. */
+/** The colours of the player, all taken from the cover. */
+private class PlayerColors(tint: Color, val background: Color) {
+    val tonal = lerp(background, Color.White, 0.14f)
+    val light = lerp(tint, Color.White, 0.65f)
+    val onLight = lerp(tint, Color.Black, 0.8f)
+}
+
+private data class ManualSearch(val artist: String, val title: String)
+
+/** The full-screen player: cover, wavy seek bar, controls, and a lyrics page. */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit) {
+fun NowPlayingScreen(onClose: () -> Unit, onAddToPlaylist: (YtSong) -> Unit) {
     val context = LocalContext.current
     val services = remember { YoutubeServices.get(context) }
     val now by services.player.now.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = IsletColors.Midnight) {
         val current = now
         if (current == null) {
             // Playback ended while this was open
             LaunchedEffect(Unit) { onClose() }
         } else {
-            NowPlayingContent(current, services, onClose)
+            NowPlayingContent(current, services, onClose, onAddToPlaylist)
         }
     }
 }
 
 @Composable
-private fun NowPlayingContent(now: PlayerConnection.Now, services: YoutubeServices, onClose: () -> Unit) {
+private fun NowPlayingContent(
+    now: PlayerConnection.Now,
+    services: YoutubeServices,
+    onClose: () -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit
+) {
     val player = services.player
+    val tint = rememberCoverColor(now.artworkUrl) ?: IsletColors.Accent
+    val background by animateColorAsState(lerp(Color(0xFF0C0C0F), tint, 0.42f), tween(600), label = "player background")
+    val colors = PlayerColors(tint, background)
 
-    var showLyrics by rememberSaveable { mutableStateOf(true) }
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
     var offsetMs by remember(now.videoId) { mutableLongStateOf(0L) }
-    var reload by remember { mutableStateOf(0) }
+    var reload by remember { mutableIntStateOf(0) }
     var manualSearch by remember { mutableStateOf<ManualSearch?>(null) }
-    // Used by a manual search: replaces the artist and title that were looked up
+    // Set by a manual search: replaces the artist and title that were looked up
     var override by remember(now.videoId) { mutableStateOf<ManualSearch?>(null) }
 
     var position by remember { mutableLongStateOf(0L) }
@@ -116,86 +144,47 @@ private fun NowPlayingContent(now: PlayerConnection.Now, services: YoutubeServic
 
     val lyrics by produceState<LyricsUi>(LyricsUi.Loading, now.videoId, reload, override) {
         value = LyricsUi.Loading
-        val artist = override?.artist ?: now.artist
-        val title = override?.title ?: now.title
         val result = services.lyrics.load(
             key = now.videoId,
-            artist = artist,
-            title = title,
+            artist = override?.artist ?: now.artist,
+            title = override?.title ?: now.title,
             album = if (override == null) now.album.takeUnless { it == "YouTube Music" }.orEmpty() else "",
             durationMs = duration.takeIf { it > 0 } ?: now.durationMs,
             force = reload > 0 || override != null
         )
-        value = when {
-            result.synced.isNotEmpty() -> LyricsUi.Synced(result.synced)
-            !result.plain.isNullOrBlank() -> LyricsUi.Plain(result.plain)
-            else -> LyricsUi.None
-        }
+        value = if (result.isEmpty) LyricsUi.None else LyricsUi.Loaded(result.synced, result.plain)
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close") }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { showLyrics = !showLyrics }) { Text(if (showLyrics) "Show cover" else "Show lyrics") }
-        }
+    val asSong = YtSong(now.videoId, now.title, now.artist, now.artworkUrl, duration.coerceAtLeast(now.durationMs))
 
+    Box(Modifier.fillMaxSize().background(colors.background)) {
         if (showLyrics) {
-            // A small header, so the lyrics get the room
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-                Cover(now.artworkUrl, 52)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(now.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        now.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                LyricsPanel(
-                    lyrics = lyrics,
-                    positionMs = position + offsetMs,
-                    onSeek = { ms -> player.seekTo(ms - offsetMs) },
-                    onRetry = { reload++ },
-                    onManualSearch = { manualSearch = ManualSearch(override?.artist ?: now.artist, override?.title ?: now.title) }
-                )
-            }
-            if (lyrics is LyricsUi.Synced) {
-                SyncControls(offsetMs = offsetMs, onChange = { offsetMs = it })
-            }
+            BackHandler { showLyrics = false }
+            LyricsPage(
+                now = now,
+                colors = colors,
+                lyrics = lyrics,
+                position = position,
+                duration = duration,
+                offsetMs = offsetMs,
+                onOffset = { offsetMs = it },
+                player = player,
+                onBack = { showLyrics = false },
+                onRetry = { reload++ },
+                onManualSearch = { manualSearch = ManualSearch(override?.artist ?: now.artist, override?.title ?: now.title) }
+            )
         } else {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(Modifier.height(8.dp))
-                BigCover(now.artworkUrl)
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    now.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    now.artist,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            PlayerPage(
+                now = now,
+                colors = colors,
+                position = position,
+                duration = duration,
+                player = player,
+                onClose = onClose,
+                onLyrics = { showLyrics = true },
+                onAdd = { onAddToPlaylist(asSong) }
+            )
         }
-
-        SeekRow(positionMs = position, durationMs = duration, onSeek = { player.seekTo(it) })
-        PlayerControls(now.isPlaying, player)
-        Spacer(Modifier.height(16.dp))
     }
 
     manualSearch?.let { search ->
@@ -210,152 +199,363 @@ private fun NowPlayingContent(now: PlayerConnection.Now, services: YoutubeServic
     }
 }
 
-private data class ManualSearch(val artist: String, val title: String)
+// region The player page
 
 @Composable
-private fun BigCover(url: String?) {
-    val shape = RoundedCornerShape(16.dp)
-    if (url.isNullOrBlank()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape), contentAlignment = Alignment.Center) {
-            Cover(null, 120)
-        }
-    } else {
-        AsyncImage(
-            model = url,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
-        )
-    }
-}
-
-@Composable
-private fun LyricsPanel(
-    lyrics: LyricsUi,
-    positionMs: Long,
-    onSeek: (Long) -> Unit,
-    onRetry: () -> Unit,
-    onManualSearch: () -> Unit
+private fun PlayerPage(
+    now: PlayerConnection.Now,
+    colors: PlayerColors,
+    position: Long,
+    duration: Long,
+    player: PlayerConnection,
+    onClose: () -> Unit,
+    onLyrics: () -> Unit,
+    onAdd: () -> Unit
 ) {
-    when (lyrics) {
-        LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-
-        LyricsUi.None -> Column(
-            Modifier.fillMaxSize().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("No lyrics found for this song.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onManualSearch) { Text("Search manually") }
-                TextButton(onClick = onRetry) { Text("Try again") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircleButton(onClick = onClose, size = 46.dp, container = colors.tonal) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White)
             }
-        }
-
-        is LyricsUi.Plain -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Text(
-                lyrics.text,
-                fontSize = 18.sp,
-                lineHeight = 28.sp,
-                modifier = Modifier.padding(vertical = 8.dp)
+                "Now Playing",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually") }
-        }
-
-        is LyricsUi.Synced -> {
-            val listState = rememberLazyListState()
-            val index = LyricsService.indexAt(lyrics.lines, positionMs)
-            // Keep the current line near the top third of the list
-            LaunchedEffect(index) {
-                if (index >= 0) listState.animateScrollToItem((index - 2).coerceAtLeast(0))
+            CircleButton(onClick = onLyrics, size = 46.dp, container = colors.tonal) {
+                Icon(Icons.Rounded.Subject, contentDescription = "Lyrics", tint = Color.White)
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 48.dp)
-            ) {
-                itemsIndexed(lyrics.lines) { i, line ->
-                    val isCurrent = i == index
-                    Text(
-                        text = line.text.ifBlank { "♪" },
-                        fontSize = if (isCurrent) 24.sp else 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isCurrent) Color.White else Color.White.copy(alpha = 0.4f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSeek(line.timeMs) }
-                            .padding(vertical = 8.dp)
-                    )
-                }
-                item {
-                    TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually") }
-                }
+            Spacer(Modifier.width(8.dp))
+            CircleButton(onClick = onAdd, size = 46.dp, container = colors.tonal) {
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = Color.White)
             }
         }
-    }
-}
 
-/** Moves the lyrics earlier or later, for songs where they don't line up. */
-@Composable
-private fun SyncControls(offsetMs: Long, onChange: (Long) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(onClick = { onChange(offsetMs - 500) }) { Text("−0.5 s") }
-        TextButton(onClick = { onChange(0) }, enabled = offsetMs != 0L) {
-            Text(if (offsetMs == 0L) "Lyrics sync" else "%+.1f s".format(offsetMs / 1000.0))
-        }
-        TextButton(onClick = { onChange(offsetMs + 500) }) { Text("+0.5 s") }
-    }
-}
+        Spacer(Modifier.height(24.dp))
+        BigCover(now.artworkUrl, colors)
+        Spacer(Modifier.height(28.dp))
 
-@Composable
-private fun SeekRow(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = dragging ?: fraction,
-            onValueChange = { dragging = it },
-            onValueChangeFinished = {
-                dragging?.let { if (durationMs > 0) onSeek((it * durationMs).toLong()) }
-                dragging = null
-            },
-            enabled = durationMs > 0
+        Text(
+            now.title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            val shown = dragging?.let { (it * durationMs).toLong() } ?: positionMs
-            Text(formatDuration(shown) ?: "0:00", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(formatDuration(durationMs) ?: "–:––", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            now.artist,
+            style = MaterialTheme.typography.bodyLarge,
+            color = Color.White.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+        )
+
+        Spacer(Modifier.height(24.dp))
+        SeekBlock(position, duration, now.isPlaying, colors, player)
+        Spacer(Modifier.height(16.dp))
+        Transport(now.isPlaying, colors, player)
+        Spacer(Modifier.height(20.dp))
+        Extras(now, colors, player)
+    }
+}
+
+@Composable
+private fun BigCover(url: String?, colors: PlayerColors) {
+    val shape = RoundedCornerShape(32.dp)
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(colors.tonal),
+        contentAlignment = Alignment.Center
+    ) {
+        if (url.isNullOrBlank()) {
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(96.dp))
+        } else {
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun PlayerControls(isPlaying: Boolean, player: PlayerConnection) {
+private fun SeekBlock(position: Long, duration: Long, playing: Boolean, colors: PlayerColors, player: PlayerConnection) {
+    val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    Column(Modifier.fillMaxWidth()) {
+        WavyProgress(
+            progress = fraction,
+            playing = playing,
+            color = colors.light,
+            trackColor = colors.light.copy(alpha = 0.25f),
+            onSeek = { f -> if (duration > 0) player.seekTo((f * duration).toLong()) }
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(position) ?: "0:00", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
+            Text(formatDuration(duration) ?: "–:––", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.72f))
+        }
+    }
+}
+
+/** Wide pills for previous and next, and a big rounded square for play and pause. */
+@Composable
+private fun Transport(isPlaying: Boolean, colors: PlayerColors, player: PlayerConnection) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(36.dp))
-        }
-        IconButton(onClick = { player.togglePlayPause() }, modifier = Modifier.size(72.dp)) {
+        Squircle(
+            onClick = { player.previous() },
+            container = colors.tonal,
+            shape = RoundedCornerShape(36.dp),
+            modifier = Modifier.weight(1f).height(76.dp)
+        ) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp)) }
+        Squircle(
+            onClick = { player.togglePlayPause() },
+            container = colors.light,
+            shape = RoundedCornerShape(32.dp),
+            modifier = Modifier.weight(1.15f).height(88.dp)
+        ) {
             Icon(
                 if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 contentDescription = "Play or pause",
-                modifier = Modifier.size(56.dp)
+                tint = colors.onLight,
+                modifier = Modifier.size(44.dp)
             )
         }
-        IconButton(onClick = { player.next() }, modifier = Modifier.size(56.dp)) {
-            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(36.dp))
+        Squircle(
+            onClick = { player.next() },
+            container = colors.tonal,
+            shape = RoundedCornerShape(36.dp),
+            modifier = Modifier.weight(1f).height(76.dp)
+        ) { Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(32.dp)) }
+    }
+}
+
+/** Shuffle and repeat, in one pill. */
+@Composable
+private fun Extras(now: PlayerConnection.Now, colors: PlayerColors, player: PlayerConnection) {
+    val repeating = now.repeatMode != Player.REPEAT_MODE_OFF
+    Row(
+        Modifier.fillMaxWidth().clip(CircleShape).background(Color.Black.copy(alpha = 0.28f)).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Squircle(
+            onClick = { player.toggleShuffle() },
+            container = if (now.shuffle) colors.light else colors.tonal,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).height(52.dp)
+        ) {
+            Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = if (now.shuffle) colors.onLight else Color.White)
+        }
+        Squircle(
+            onClick = { player.cycleRepeat() },
+            container = if (repeating) colors.light else colors.tonal,
+            shape = CircleShape,
+            modifier = Modifier.weight(1f).height(52.dp)
+        ) {
+            Icon(
+                if (now.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = "Repeat",
+                tint = if (repeating) colors.onLight else Color.White
+            )
         }
     }
 }
+
+// endregion
+
+// region The lyrics page
+
+@Composable
+private fun LyricsPage(
+    now: PlayerConnection.Now,
+    colors: PlayerColors,
+    lyrics: LyricsUi,
+    position: Long,
+    duration: Long,
+    offsetMs: Long,
+    onOffset: (Long) -> Unit,
+    player: PlayerConnection,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onManualSearch: () -> Unit
+) {
+    var mode by rememberSaveable { mutableIntStateOf(0) } // 0 synced, 1 static
+    val loaded = lyrics as? LyricsUi.Loaded
+    val hasSynced = loaded?.synced?.isNotEmpty() == true
+    val hasPlain = !loaded?.plain.isNullOrBlank()
+    // Show whichever kind exists if the chosen one doesn't
+    val showStatic = if (mode == 1) hasPlain || !hasSynced else !hasSynced
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleButton(onClick = onBack, size = 46.dp, container = Color.Black.copy(alpha = 0.4f)) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+                Text(
+                    "Lyrics",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.size(46.dp))
+            }
+
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModeButton("Synced", selected = !showStatic, enabled = hasSynced, colors = colors, modifier = Modifier.weight(1f)) { mode = 0 }
+                ModeButton("Static", selected = showStatic, enabled = hasPlain, colors = colors, modifier = Modifier.weight(1f)) { mode = 1 }
+            }
+
+            if (hasSynced && !showStatic) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { onOffset(offsetMs - 500) }) { Text("−0.5 s", color = Color.White) }
+                    TextButton(onClick = { onOffset(0) }, enabled = offsetMs != 0L) {
+                        Text(
+                            if (offsetMs == 0L) "Lyrics sync" else "%+.1f s".format(offsetMs / 1000.0),
+                            color = Color.White.copy(alpha = if (offsetMs == 0L) 0.6f else 1f)
+                        )
+                    }
+                    TextButton(onClick = { onOffset(offsetMs + 500) }) { Text("+0.5 s", color = Color.White) }
+                }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    lyrics is LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = colors.light)
+                    }
+                    loaded == null -> NoLyrics(onManualSearch, onRetry)
+                    showStatic -> StaticLyrics(loaded.plain.orEmpty(), onManualSearch)
+                    else -> SyncedLyrics(loaded.synced, position + offsetMs, colors, onSeek = { player.seekTo(it - offsetMs) }, onManualSearch = onManualSearch)
+                }
+            }
+        }
+
+        // The play button and a dark bar with the time, floating over the lyrics
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Squircle(
+                onClick = { player.togglePlayPause() },
+                container = colors.light,
+                shape = RoundedCornerShape(30.dp),
+                modifier = Modifier.size(width = 92.dp, height = 76.dp)
+            ) {
+                Icon(
+                    if (now.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play or pause",
+                    tint = colors.onLight,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(CircleShape).background(Color.Black.copy(alpha = 0.78f)).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(formatDuration(position) ?: "0:00", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                WavyProgress(
+                    progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    playing = now.isPlaying,
+                    color = colors.light,
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                    onSeek = { f -> if (duration > 0) player.seekTo((f * duration).toLong()) }
+                )
+                Text(formatDuration(duration) ?: "–:––", style = MaterialTheme.typography.bodySmall, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeButton(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    colors: PlayerColors,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val container = if (selected) colors.light else colors.tonal
+    val content = if (selected) colors.onLight else Color.White.copy(alpha = if (enabled) 1f else 0.4f)
+    Box(
+        modifier.height(52.dp).clip(CircleShape).background(container).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(label, color = content, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
+private fun NoLyrics(onManualSearch: () -> Unit, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("No lyrics found for this song.", color = Color.White.copy(alpha = 0.72f))
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallPill("Search manually", onManualSearch)
+            SmallPill("Try again", onRetry)
+        }
+    }
+}
+
+@Composable
+private fun StaticLyrics(text: String, onManualSearch: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 200.dp)) {
+        Text(text, color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, lineHeight = 30.sp)
+        TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually", color = Color.White) }
+    }
+}
+
+@Composable
+private fun SyncedLyrics(
+    lines: List<LyricLine>,
+    positionMs: Long,
+    colors: PlayerColors,
+    onSeek: (Long) -> Unit,
+    onManualSearch: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    val index = LyricsService.indexAt(lines, positionMs)
+    // Keep the current line a little below the top
+    LaunchedEffect(index) {
+        if (index >= 0) listState.animateScrollToItem((index - 2).coerceAtLeast(0))
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 220.dp)
+    ) {
+        itemsIndexed(lines) { i, line ->
+            val isCurrent = i == index
+            Text(
+                text = line.text.ifBlank { "♪" },
+                fontSize = 26.sp,
+                lineHeight = 34.sp,
+                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                color = if (isCurrent) colors.light else Color.White.copy(alpha = 0.42f),
+                modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 10.dp)
+            )
+        }
+        item {
+            TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually", color = Color.White) }
+        }
+    }
+}
+
+// endregion
 
 @Composable
 private fun ManualSearchDialog(initial: ManualSearch, onSearch: (ManualSearch) -> Unit, onDismiss: () -> Unit) {
@@ -363,6 +563,8 @@ private fun ManualSearchDialog(initial: ManualSearch, onSearch: (ManualSearch) -
     var title by remember { mutableStateOf(initial.title) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = IsletColors.Card,
+        shape = RoundedCornerShape(32.dp),
         title = { Text("Search lyrics") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

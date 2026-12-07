@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
@@ -69,6 +70,8 @@ class IslandView(context: Context, private val actions: Actions) : FrameLayout(c
     private var durationMs = 0L
     private var seeking = false
     private var lastLyric = ""
+    private var theme = IslandTheme.MIDNIGHT
+    private var tint = Color.WHITE
 
     private val island = FrameLayout(context)
     private val shape = GradientDrawable().apply { setColor(Color.BLACK) }
@@ -323,10 +326,46 @@ class IslandView(context: Context, private val actions: Actions) : FrameLayout(c
     }
 
     fun setAccent(color: Int) {
+        tint = color
+        applyTheme()
         lyricView.setTextColor(color)
         seekBar.progressTintList = ColorStateList.valueOf(color)
         seekBar.thumbTintList = ColorStateList.valueOf(color)
         bars.color = color
+    }
+
+    fun setTheme(value: IslandTheme) {
+        theme = value
+        applyTheme()
+    }
+
+    /** The same four looks as Islet on the PC. */
+    private fun applyTheme() {
+        // A cover with no colour yet (white) tints nothing
+        val cover = if (tint == Color.WHITE) Color.rgb(140, 140, 150) else tint
+        when (theme) {
+            IslandTheme.MIDNIGHT -> {
+                shape.setColor(Color.BLACK)
+                shape.setStroke(0, 0)
+            }
+            IslandTheme.GRAPHITE -> {
+                shape.setColor(Color.rgb(0x1C, 0x1C, 0x1E))
+                shape.setStroke(0, 0)
+            }
+            IslandTheme.ALBUM_TINT -> {
+                shape.setColor(ColorUtils.blendARGB(Color.rgb(14, 14, 18), cover, 0.32f))
+                shape.setStroke(0, 0)
+            }
+            IslandTheme.GLASS -> {
+                // See-through, lighter at the top, faintly tinted by the cover, with a lit rim
+                val top = ColorUtils.blendARGB(Color.rgb(74, 74, 86), cover, 0.18f)
+                val bottom = ColorUtils.blendARGB(Color.rgb(22, 22, 30), cover, 0.12f)
+                shape.orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                shape.colors = intArrayOf(ColorUtils.setAlphaComponent(top, 150), ColorUtils.setAlphaComponent(bottom, 178))
+                shape.setStroke(dp(1f), Color.argb(0x50, 255, 255, 255))
+            }
+        }
+        island.invalidate()
     }
 
     fun setPlaying(playing: Boolean) {

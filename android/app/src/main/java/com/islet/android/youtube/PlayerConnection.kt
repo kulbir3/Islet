@@ -25,7 +25,9 @@ class PlayerConnection(private val context: Context) {
         val album: String,
         val durationMs: Long,
         val artworkUrl: String?,
-        val isPlaying: Boolean
+        val isPlaying: Boolean,
+        val shuffle: Boolean,
+        val repeatMode: Int
     )
 
     private val _now = MutableStateFlow<Now?>(null)
@@ -105,6 +107,16 @@ class PlayerConnection(private val context: Context) {
     fun seekTo(positionMs: Long) = withController { c -> c.seekTo(positionMs.coerceAtLeast(0L)) }
 
     fun togglePlayPause() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
+    fun toggleShuffle() = withController { c -> c.shuffleModeEnabled = !c.shuffleModeEnabled }
+
+    fun cycleRepeat() = withController { c ->
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
     fun next() = withController { c -> c.seekToNextMediaItem() }
     fun previous() = withController { c -> c.seekToPreviousMediaItem() }
 
@@ -144,7 +156,9 @@ class PlayerConnection(private val context: Context) {
                 album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
                 durationMs = item.mediaMetadata.durationMs ?: 0L,
                 artworkUrl = item.mediaMetadata.artworkUri?.toString(),
-                isPlaying = player.isPlaying
+                isPlaying = player.isPlaying,
+                shuffle = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode
             )
         }
     }

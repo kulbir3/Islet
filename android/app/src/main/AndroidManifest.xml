@@ -20,17 +20,13 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- YouTube Music search and the Downloads page -->
-        <activity
-            android:name=".YoutubeActivity"
-            android:exported="false" />
 
         <!-- Android starts this by itself once notification access is on.
              It is what lets Islet see the playing media sessions, and it hosts the island window. -->

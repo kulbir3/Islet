@@ -97,7 +97,10 @@ class IslandController(private val context: Context) {
         onSessions(controllers ?: emptyList())
     }
 
-    private val prefListener: SharedPreferences.OnSharedPreferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> pull() }
+    private val prefListener: SharedPreferences.OnSharedPreferenceChangeListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == Prefs.KEY_THEME) view.setTheme(Prefs.theme(context)) else pull()
+        }
 
     private val tickRunnable: Runnable = object : Runnable {
         override fun run() {
@@ -115,6 +118,7 @@ class IslandController(private val context: Context) {
             main.removeCallbacks(tickRunnable)
             if (open) main.post(tickRunnable)
         }
+        view.setTheme(Prefs.theme(context))
         Prefs.of(context).registerOnSharedPreferenceChangeListener(prefListener)
         try {
             sessionManager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, main)

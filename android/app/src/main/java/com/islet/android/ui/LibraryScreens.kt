@@ -1,5 +1,6 @@
 package com.islet.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,33 +16,38 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,76 +69,84 @@ fun LibraryScreen(
     val songs by vm.downloadedSongs.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val active by vm.activeDownloads.collectAsStateWithLifecycle()
+    var section by rememberSaveable { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "title") {
-            Text(
-                "Library",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
-            )
-        }
-
-        // The way to the Downloads page
-        item(key = "downloads") {
-            Card(
-                onClick = onOpenDownloads,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Download, contentDescription = null)
-                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                        Text("Downloads", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (active > 0) "$active downloading · ${songs.size} saved" else "${songs.size} saved",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedButton(onClick = onOpenDownloads) { Text("Open") }
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.16f), IsletColors.Midnight), endY = 800f))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            ScreenTitle("Library", Modifier.weight(1f))
+            // The way to the Downloads page
+            CircleButton(onClick = onOpenDownloads, size = 48.dp) {
+                BadgedBox(badge = { if (active > 0) Badge { Text("$active") } }) {
+                    Icon(Icons.Rounded.Download, contentDescription = "Downloads")
                 }
             }
         }
 
-        item(key = "h_playlists") { SectionHeader("Playlists", "New playlist") { creating = true } }
-        if (playlists.isEmpty()) {
-            item(key = "no_playlists") {
-                Text(
-                    "Make a playlist, then add songs with the playlist button next to any song.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
-            }
-        } else {
-            items(playlists, key = { "p_" + it.id }) { playlist ->
-                PlaylistRow(playlist, onClick = { onOpenPlaylist(playlist.id) })
-            }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillChip("Playlists", selected = section == 0, onClick = { section = 0 })
+            PillChip("Songs", selected = section == 1, onClick = { section = 1 })
         }
 
-        item(key = "h_songs") {
-            SectionHeader("Songs", if (songs.isNotEmpty()) "Play all" else null) { vm.playDownloaded(songs, 0) }
-        }
-        if (songs.isEmpty()) {
-            item(key = "no_songs") {
-                Text(
-                    "Songs you download show up here and play without internet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
-            }
-        } else {
-            itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
-                SongRow(
-                    song = record.toSong(),
-                    record = downloads[record.videoId],
-                    onClick = { vm.playDownloaded(songs, index) },
-                    onDownload = {},
-                    onAddToPlaylist = { onAddToPlaylist(record.toSong()) }
-                )
+        // The content sits in a big rounded panel, like in PixelPlay
+        Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)
+        ) {
+            if (section == 0) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                    item(key = "new") {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            AccentPill("New playlist", Icons.Rounded.Add) { creating = true }
+                        }
+                    }
+                    if (playlists.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                "Make a playlist, then add songs with the playlist button next to any song.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                            )
+                        }
+                    } else {
+                        items(playlists, key = { "p_" + it.id }) { playlist ->
+                            PlaylistRow(playlist, onClick = { onOpenPlaylist(playlist.id) })
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                    if (songs.isNotEmpty()) {
+                        item(key = "actions") {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AccentPill("Play all", Icons.Rounded.PlayArrow) { vm.playDownloaded(songs, 0) }
+                                SoftPill("Shuffle", Icons.Rounded.Shuffle) { vm.playDownloaded(songs.shuffled(), 0) }
+                            }
+                        }
+                    }
+                    if (songs.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                "Songs you download show up here and play without internet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                            )
+                        }
+                    } else {
+                        itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
+                            SongRow(
+                                song = record.toSong(),
+                                record = downloads[record.videoId],
+                                onClick = { vm.playDownloaded(songs, index) },
+                                onDownload = {},
+                                onAddToPlaylist = { onAddToPlaylist(record.toSong()) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -152,12 +166,37 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+internal fun AccentPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.clip(CircleShape).background(IsletColors.Accent).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(playlist.tracks.firstOrNull()?.thumbnailUrl, 52)
+        Icon(icon, contentDescription = null, tint = IsletColors.OnAccent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(label, color = IsletColors.OnAccent, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+internal fun SoftPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(IsletColors.CardHigh).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Cover(playlist.tracks.firstOrNull()?.thumbnailUrl, 56, RoundedCornerShape(16.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -195,18 +234,21 @@ fun PlaylistScreen(
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 800f))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircleButton(onClick = onBack, size = 44.dp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+            Spacer(Modifier.size(14.dp))
             Text(
                 playlist.name,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More options") }
+                CircleButton(onClick = { menuOpen = true }, size = 44.dp) { Icon(Icons.Rounded.MoreVert, contentDescription = "More options") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renaming = true })
                     DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menuOpen = false; deleting = true })
@@ -214,40 +256,34 @@ fun PlaylistScreen(
             }
         }
 
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.play(playlist.tracks, 0) }, enabled = playlist.tracks.isNotEmpty()) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("Play")
-            }
-            OutlinedButton(
-                onClick = { vm.downloadAll(playlist.tracks, onMessage) },
-                enabled = playlist.tracks.isNotEmpty()
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("Download all")
-            }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AccentPill("Play", Icons.Rounded.PlayArrow) { if (playlist.tracks.isNotEmpty()) vm.play(playlist.tracks, 0) }
+            SoftPill("Shuffle", Icons.Rounded.Shuffle) { if (playlist.tracks.isNotEmpty()) vm.play(playlist.tracks.shuffled(), 0) }
+            SoftPill("Download", Icons.Rounded.Download) { if (playlist.tracks.isNotEmpty()) vm.downloadAll(playlist.tracks, onMessage) }
         }
 
-        if (playlist.tracks.isEmpty()) {
-            Centered("This playlist is empty. Use the playlist button next to a song to add it.")
-        } else {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                items(playlist.tracks.size, key = { playlist.tracks[it].videoId }) { index ->
-                    val song = playlist.tracks[index]
-                    SongRow(
-                        song = song,
-                        record = downloads[song.videoId],
-                        onClick = { vm.play(playlist.tracks, index) },
-                        onDownload = { onMessage(vm.download(song)) },
-                        onAddToPlaylist = { onAddToPlaylist(song) },
-                        extraAction = {
-                            IconButton(onClick = { vm.removeFromPlaylist(playlist.id, song.videoId) }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist")
+        Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)
+        ) {
+            if (playlist.tracks.isEmpty()) {
+                Centered("This playlist is empty. Use the playlist button next to a song to add it.")
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)) {
+                    items(playlist.tracks.size, key = { playlist.tracks[it].videoId }) { index ->
+                        val song = playlist.tracks[index]
+                        SongRow(
+                            song = song,
+                            record = downloads[song.videoId],
+                            onClick = { vm.play(playlist.tracks, index) },
+                            onDownload = { onMessage(vm.download(song)) },
+                            onAddToPlaylist = { onAddToPlaylist(song) },
+                            extraAction = {
+                                CircleButton(onClick = { vm.removeFromPlaylist(playlist.id, song.videoId) }, size = 40.dp) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", modifier = Modifier.size(20.dp))
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -268,6 +304,8 @@ fun PlaylistScreen(
     if (deleting) {
         AlertDialog(
             onDismissRequest = { deleting = false },
+            containerColor = IsletColors.Card,
+            shape = RoundedCornerShape(32.dp),
             title = { Text("Delete \"${playlist.name}\"?") },
             text = { Text("The songs themselves are not deleted.") },
             confirmButton = {
@@ -298,6 +336,8 @@ fun AddToPlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = IsletColors.Card,
+        shape = RoundedCornerShape(32.dp),
         title = { Text(if (creating) "New playlist" else "Add to playlist") },
         text = {
             if (creating) {
@@ -317,10 +357,11 @@ fun AddToPlaylistDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(playlists, key = { it.id }) { playlist ->
                             Row(
-                                Modifier.fillMaxWidth().clickable { onPick(playlist) }.padding(vertical = 10.dp),
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(IsletColors.CardHigh)
+                                    .clickable { onPick(playlist) }.padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
