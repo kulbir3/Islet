@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -60,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.islet.android.IslandTheme
 import com.islet.android.Permissions
 import com.islet.android.Prefs
+import com.islet.android.R
 import com.islet.android.youtube.PlayerConnection
 import com.islet.android.youtube.YoutubeServices
 
@@ -90,6 +93,12 @@ fun HomeScreen(onOpenDownloads: () -> Unit, onOpenSearch: () -> Unit) {
     ) {
         item(key = "title") {
             Row(verticalAlignment = Alignment.Top) {
+                Image(
+                    painterResource(R.drawable.islet_logo),
+                    contentDescription = "Islet",
+                    modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     ScreenTitle("Islet")
                     Text(

@@ -1,4 +1,8 @@
+<p align="center"><img src="art/islet-icon-512.png" alt="Islet logo" width="128"></p>
+
 # Islet for Android (early version)
+
+**The logo:** the island pill from Islet on the PC, filled with the blue-to-violet of PixelPlay and holding PixelPlay's note disc, with Islet's equalizer bars beside it. The pill has the lit top edge of the Glass theme. It is the launcher icon (with a one-colour version for themed icons on Android 13+), the logo on the Home tab, the notification icon, and the macOS app icon. The source for all of them is one script, `art/make_logo.py`.
 
 A Dynamic Island for your music. A black pill sits at the top of the screen while something plays.
 Tap it and it opens into a player card with cover, title, artist, synced lyrics, a seek bar and
