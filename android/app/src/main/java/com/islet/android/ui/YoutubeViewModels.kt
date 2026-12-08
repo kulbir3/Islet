@@ -13,12 +13,12 @@ import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.DownloadSummary
 import com.islet.android.youtube.Playlist
-import com.islet.android.youtube.toSong
 import com.islet.android.youtube.YoutubeIds
 import com.islet.android.youtube.YoutubeServices
-import com.islet.android.youtube.YtPlaylist
+import com.islet.android.youtube.YtSearchResults
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.summary
+import com.islet.android.youtube.toSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,8 +35,7 @@ sealed interface SearchUi {
     data object Idle : SearchUi
     data object Loading : SearchUi
     data class Error(val message: String) : SearchUi
-    data class Songs(val songs: List<YtSong>) : SearchUi
-    data class Playlist(val playlist: YtPlaylist) : SearchUi
+    data class Results(val results: YtSearchResults) : SearchUi
 }
 
 class SearchViewModel(app: Application) : AndroidViewModel(app) {
@@ -45,6 +44,10 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     var query by mutableStateOf("")
         private set
     var ui by mutableStateOf<SearchUi>(SearchUi.Idle)
+        private set
+
+    /** Set when the box holds a playlist link, so the screen can open that playlist instead. */
+    var playlistLink by mutableStateOf<String?>(null)
         private set
 
     private var job: Job? = null
@@ -57,6 +60,7 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
     fun onQueryChange(value: String) {
         query = value
         job?.cancel()
+        playlistLink = null
         if (value.isBlank()) {
             ui = SearchUi.Idle
             return
@@ -73,20 +77,23 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch { load(query) }
     }
 
+    fun consumePlaylistLink() {
+        playlistLink = null
+    }
+
     private suspend fun load(text: String) {
-        ui = SearchUi.Loading
+        // A pasted playlist link is not a search: it opens its own page
         val playlistId = YoutubeIds.playlistIdFromQuery(text)
-        ui = if (playlistId != null) {
-            services.repository.getPlaylist(playlistId).fold(
-                onSuccess = { SearchUi.Playlist(it) },
-                onFailure = { SearchUi.Error(it.message ?: "Couldn't open this playlist") }
-            )
-        } else {
-            services.repository.searchSongs(text).fold(
-                onSuccess = { SearchUi.Songs(it) },
-                onFailure = { SearchUi.Error(it.message ?: "Search failed") }
-            )
+        if (playlistId != null) {
+            ui = SearchUi.Idle
+            playlistLink = playlistId
+            return
         }
+        ui = SearchUi.Loading
+        ui = services.repository.searchAll(text).fold(
+            onSuccess = { SearchUi.Results(it) },
+            onFailure = { SearchUi.Error(it.message ?: "Search failed") }
+        )
     }
 
     fun play(songs: List<YtSong>, index: Int) = services.player.playSongs(songs, index)

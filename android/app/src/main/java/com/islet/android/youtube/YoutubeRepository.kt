@@ -3,6 +3,8 @@ package com.islet.android.youtube
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +14,9 @@ import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.Image
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
@@ -76,21 +81,146 @@ class YoutubeRepository(appScope: CoroutineScope) {
         NewPipe.init(OkHttpDownloader(httpClient))
     }
 
-    /** Songs matching [query] on YouTube Music. */
-    suspend fun searchSongs(query: String): Result<List<YtSong>> = withContext(Dispatchers.IO) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return@withContext Result.success(emptyList())
-        safeCall {
-            val extractor = ServiceList.YouTube.getSearchExtractor(
-                trimmed, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), ""
-            )
-            extractor.fetchPage()
-            extractor.initialPage.items
+    /** Songs matching [query] on YouTube Music, from the songs tab or the videos one. */
+    suspend fun searchSongs(query: String, type: YtSearchType = YtSearchType.SONGS): Result<List<YtSong>> =
+        searchWith("search") {
+            itemsFor(query, type)
                 .filterIsInstance<StreamInfoItem>()
                 .mapNotNull { it.toSong() }
                 .distinctBy { it.videoId }
-        }.recoverFailure("search")
+        }
+
+    /** Albums matching [query]. They are playlists on YouTube, so each one opens as a playlist. */
+    suspend fun searchAlbums(query: String): Result<List<YtAlbum>> =
+        searchWith("album") { itemsFor(query, YtSearchType.ALBUMS).toAlbums() }
+
+    /** Public playlists matching [query]. */
+    suspend fun searchPlaylists(query: String): Result<List<YtAlbum>> =
+        searchWith("playlist") { itemsFor(query, YtSearchType.PLAYLISTS).toAlbums() }
+
+    /** Artists (channels) matching [query]. */
+    suspend fun searchArtists(query: String): Result<List<YtArtist>> =
+        searchWith("artist") { itemsFor(query, YtSearchType.ARTISTS).toArtists() }
+
+    /**
+     * One query against every tab at once, so the search page can show songs, videos, albums,
+     * artists and playlists together. A tab that fails is left empty; only a total failure is
+     * reported, because that is a network problem rather than an empty result.
+     */
+    suspend fun searchAll(query: String): Result<YtSearchResults> = withContext(Dispatchers.IO) {
+        val text = query.trim()
+        if (text.isEmpty()) return@withContext Result.success(YtSearchResults())
+        coroutineScope {
+            val songs = async { attempt { itemsFor(text, YtSearchType.SONGS).toSongs() } }
+            val videos = async { attempt { itemsFor(text, YtSearchType.VIDEOS).toSongs() } }
+            val albums = async { attempt { itemsFor(text, YtSearchType.ALBUMS).toAlbums() } }
+            val artists = async { attempt { itemsFor(text, YtSearchType.ARTISTS).toArtists() } }
+            val playlists = async { attempt { itemsFor(text, YtSearchType.PLAYLISTS).toAlbums() } }
+            val results = listOf(songs.await(), videos.await(), albums.await(), artists.await(), playlists.await())
+            val failures = results.mapNotNull { it.exceptionOrNull() }
+            if (failures.size == results.size) {
+                Result.failure(failures.first().toOnlineException("search"))
+            } else {
+                Result.success(
+                    YtSearchResults(
+                        songs = songs.await().getOrElse { emptyList() },
+                        videos = videos.await().getOrElse { emptyList() },
+                        albums = albums.await().getOrElse { emptyList() },
+                        artists = artists.await().getOrElse { emptyList() },
+                        playlists = playlists.await().getOrElse { emptyList() }
+                    )
+                )
+            }
+        }
     }
+
+    /**
+     * Everything one artist has: their songs, albums and singles, playlists they appear on, and
+     * videos. The name is searched in each tab, because that is where YouTube Music lists them.
+     */
+    suspend fun artistPage(artist: YtArtist): Result<YtArtistPage> = withContext(Dispatchers.IO) {
+        val name = artist.name.trim()
+        if (name.isEmpty()) {
+            return@withContext Result.failure(OnlineException("This artist has no name to search for"))
+        }
+        coroutineScope {
+            val songs = async { attempt { itemsFor(name, YtSearchType.SONGS).toSongs() } }
+            val albums = async { attempt { itemsFor(name, YtSearchType.ALBUMS).toAlbums() } }
+            val playlists = async { attempt { itemsFor(name, YtSearchType.PLAYLISTS).toAlbums() } }
+            val videos = async { attempt { itemsFor(name, YtSearchType.VIDEOS).toSongs() } }
+            val results = listOf(songs.await(), albums.await(), playlists.await(), videos.await())
+            val failures = results.mapNotNull { it.exceptionOrNull() }
+            if (failures.size == results.size) {
+                Result.failure(failures.first().toOnlineException("artist"))
+            } else {
+                Result.success(
+                    YtArtistPage(
+                        artist = artist,
+                        songs = songs.await().getOrElse { emptyList() },
+                        albums = albums.await().getOrElse { emptyList() },
+                        playlists = playlists.await().getOrElse { emptyList() },
+                        videos = videos.await().getOrElse { emptyList() }
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * The items of one YouTube search, in the tab given by [type]. Empty text never reaches
+     * YouTube, so a blank box is not a request.
+     */
+    private fun itemsFor(query: String, type: YtSearchType): List<InfoItem> {
+        val text = query.trim()
+        if (text.isEmpty()) return emptyList()
+        val extractor = ServiceList.YouTube.getSearchExtractor(text, listOf(filterFor(type)), "")
+        extractor.fetchPage()
+        return extractor.initialPage.items
+    }
+
+    private fun filterFor(type: YtSearchType): String = when (type) {
+        YtSearchType.SONGS -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+        YtSearchType.VIDEOS -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
+        YtSearchType.ALBUMS -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
+        YtSearchType.ARTISTS -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+        YtSearchType.PLAYLISTS -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+    }
+
+    /** Search work runs on the IO pool and reports a readable error instead of throwing. */
+    private suspend fun <T> searchWith(subject: String, block: () -> T): Result<T> =
+        withContext(Dispatchers.IO) { safeCall(block) }.recoverFailure(subject)
+
+    /** Like [safeCall], but it keeps a coroutine cancellation and never turns it into a result. */
+    private fun <T> attempt(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+    private fun List<InfoItem>.toSongs(): List<YtSong> =
+        filterIsInstance<StreamInfoItem>().mapNotNull { it.toSong() }.distinctBy { it.videoId }
+
+    private fun List<InfoItem>.toAlbums(): List<YtAlbum> =
+        filterIsInstance<PlaylistInfoItem>().mapNotNull { item ->
+            // Mixes are generated per song and have no page of their own
+            val id = YoutubeIds.playlistIdFromUrl(item.url) ?: return@mapNotNull null
+            if (!YoutubeIds.isValidPlaylistId(id) || YoutubeIds.isMixPlaylistId(id)) return@mapNotNull null
+            YtAlbum(
+                id = id,
+                title = item.name.orEmpty(),
+                artist = item.uploaderName.orEmpty().removeSuffix(" - Topic"),
+                thumbnailUrl = bestThumbnail(item.thumbnails),
+                trackCount = item.streamCount
+            )
+        }.distinctBy { it.id }
+
+    private fun List<InfoItem>.toArtists(): List<YtArtist> =
+        filterIsInstance<ChannelInfoItem>()
+            .map { YtArtist(it.name.orEmpty(), it.url, bestThumbnail(it.thumbnails)) }
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.channelUrl ?: it.name }
 
     /** Loads a public playlist and its tracks, following pages up to [MAX_PLAYLIST_TRACKS]. */
     suspend fun getPlaylist(playlistId: String): Result<YtPlaylist> = withContext(Dispatchers.IO) {

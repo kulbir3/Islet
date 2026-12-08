@@ -43,6 +43,8 @@ import com.islet.android.Permissions
 import com.islet.android.Prefs
 import com.islet.android.R
 import com.islet.android.youtube.YoutubeServices
+import com.islet.android.youtube.YtAlbum
+import com.islet.android.youtube.YtArtist
 import com.islet.android.youtube.YtSong
 import kotlinx.coroutines.launch
 
@@ -62,6 +64,9 @@ fun IsletApp() {
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
     var songToAdd by remember { mutableStateOf<YtSong?>(null) }
+    // YouTube Music pages opened on top of the tabs: one artist, or one album or playlist
+    var openArtist by remember { mutableStateOf<YtArtist?>(null) }
+    var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val playlists by library.playlists.collectAsStateWithLifecycle()
     val activeCount by library.activeDownloads.collectAsStateWithLifecycle()
@@ -107,8 +112,16 @@ fun IsletApp() {
         onPauseOrDispose { }
     }
 
-    BackHandler(enabled = overlay != null && !showPlayer) { overlay = null }
-    BackHandler(enabled = overlay == null && !showPlayer && tab != 0) { tab = 0 }
+    BackHandler(
+        enabled = !showPlayer && (overlay != null || openPlaylistId != null || openArtist != null || tab != 0)
+    ) {
+        when {
+            overlay != null -> overlay = null
+            openPlaylistId != null -> openPlaylistId = null
+            openArtist != null -> openArtist = null
+            else -> tab = 0
+        }
+    }
 
     val navItems = listOf(
         NavItem("Home") { color -> Icon(Icons.Rounded.Home, contentDescription = null, tint = color) },
@@ -142,6 +155,8 @@ fun IsletApp() {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 val current = overlay
+                val artist = openArtist
+                val albumId = openPlaylistId
                 when {
                     current == "settings" -> SettingsScreen(onBack = { overlay = null })
                     current == "downloads" -> DownloadsScreen(
@@ -155,6 +170,18 @@ fun IsletApp() {
                         onMessage = showMessage,
                         onAddToPlaylist = { songToAdd = it }
                     )
+                    albumId != null -> RemotePlaylistScreen(
+                        playlistId = albumId,
+                        onBack = { openPlaylistId = null },
+                        onMessage = showMessage,
+                        onAddToPlaylist = { songToAdd = it }
+                    )
+                    artist != null -> ArtistScreen(
+                        artist = artist,
+                        onBack = { openArtist = null },
+                        onMessage = showMessage,
+                        onOpenAlbum = { openPlaylistId = it.id }
+                    )
                     tab == 0 -> HomeScreen(
                         onOpenDownloads = { overlay = "downloads" },
                         onOpenLibrary = { tab = 2 },
@@ -164,7 +191,14 @@ fun IsletApp() {
                         onAllowAudio = { permissions.launch(arrayOf(Permissions.audioPermission())) },
                         onOpenSettings = { Permissions.openAppSettings(context) }
                     )
-                    tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
+                    tab == 1 -> YoutubeMusicScreen(
+                        onMessage = showMessage,
+                        onAddToPlaylist = { songToAdd = it },
+                        onOpenArtist = { openArtist = it },
+                        onOpenAlbum = { openPlaylistId = it.id },
+                        onOpenOwnPlaylist = { overlay = "playlist:$it" },
+                        onOpenPlaylistLink = { openPlaylistId = it }
+                    )
                     else -> LibraryScreen(
                         onOpenPlaylist = { overlay = "playlist:$it" },
                         onOpenDownloads = { overlay = "downloads" },

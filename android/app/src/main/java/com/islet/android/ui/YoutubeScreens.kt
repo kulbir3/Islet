@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,9 +29,12 @@ import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -44,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +63,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,19 +72,46 @@ import coil.compose.AsyncImage
 import com.islet.android.R
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
+import com.islet.android.youtube.Playlist
+import com.islet.android.youtube.YtAlbum
+import com.islet.android.youtube.YtArtist
+import com.islet.android.youtube.YtSearchResults
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.toSong
 
-// region Search
+// region YouTube Music
 
+/** The tabs across the top of the search results. */
+private enum class SearchTab(val label: String) {
+    ALL("All"), SONGS("Songs"), VIDEOS("Videos"), ALBUMS("Albums"), ARTISTS("Artists"), PLAYLISTS("Playlists")
+}
+
+/**
+ * YouTube Music: the home rows while the box is empty, and the results for what is typed in it.
+ * Every row scrolls sideways.
+ */
 @Composable
-fun SearchScreen(
+fun YoutubeMusicScreen(
     onMessage: (String) -> Unit,
     onAddToPlaylist: (YtSong) -> Unit,
+    onOpenArtist: (YtArtist) -> Unit,
+    onOpenAlbum: (YtAlbum) -> Unit,
+    onOpenOwnPlaylist: (String) -> Unit,
+    onOpenPlaylistLink: (String) -> Unit,
     vm: SearchViewModel = viewModel()
 ) {
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
+    var tab by rememberSaveable { mutableStateOf(SearchTab.ALL) }
+    val link = vm.playlistLink
+
+    // A pasted playlist link is not a search: it opens its own page
+    LaunchedEffect(link) {
+        if (link != null) {
+            onOpenPlaylistLink(link)
+            vm.consumePlaylistLink()
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFF0033).copy(alpha = 0.16f), IsletColors.Midnight), endY = 700f))
@@ -93,7 +128,7 @@ fun SearchScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             singleLine = true,
             shape = CircleShape,
-            placeholder = { Text("Search songs, or paste a playlist link") },
+            placeholder = { Text("Search songs, albums, artists, or paste a playlist link") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (vm.query.isNotEmpty()) {
@@ -116,50 +151,189 @@ fun SearchScreen(
             })
         )
 
+        if (vm.query.isBlank()) {
+            YtHomeRows(
+                downloads = downloads,
+                onPlay = vm::play,
+                onOpenArtist = onOpenArtist,
+                onOpenAlbum = onOpenAlbum,
+                onOpenOwnPlaylist = onOpenOwnPlaylist
+            )
+            return@Column
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(SearchTab.entries.toList(), key = { it.name }) { option ->
+                PillChip(option.label, selected = option == tab, onClick = { tab = option })
+            }
+        }
+
         when (val ui = vm.ui) {
-            SearchUi.Idle -> Centered("Search for a song, or paste a playlist link.")
+            SearchUi.Idle -> Centered("Search songs, videos, albums, artists and playlists.")
             SearchUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = IsletColors.Accent) }
             is SearchUi.Error -> Centered(ui.message)
-            is SearchUi.Songs -> {
-                if (ui.songs.isEmpty()) {
-                    Centered("No songs found.")
-                } else {
-                    SongList(
-                        songs = ui.songs,
-                        downloads = downloads,
-                        header = null,
-                        onPlay = { index -> vm.play(ui.songs, index) },
-                        onDownload = { onMessage(vm.download(it)) },
-                        onAddToPlaylist = onAddToPlaylist
-                    )
-                }
+            is SearchUi.Results -> ResultsView(
+                results = ui.results,
+                tab = tab,
+                downloads = downloads,
+                onShowTab = { tab = it },
+                onPlay = vm::play,
+                onDownload = { onMessage(vm.download(it)) },
+                onAddToPlaylist = onAddToPlaylist,
+                onOpenArtist = onOpenArtist,
+                onOpenAlbum = onOpenAlbum
+            )
+        }
+    }
+}
+
+/** The home rows of YouTube Music, each one a shelf that scrolls sideways. */
+@Composable
+private fun YtHomeRows(
+    downloads: Map<String, DownloadRecord>,
+    onPlay: (List<YtSong>, Int) -> Unit,
+    onOpenArtist: (YtArtist) -> Unit,
+    onOpenAlbum: (YtAlbum) -> Unit,
+    onOpenOwnPlaylist: (String) -> Unit,
+    vm: YtHomeViewModel = viewModel()
+) {
+    val ui by vm.state.collectAsStateWithLifecycle()
+
+    if (ui.shelves.isEmpty()) {
+        if (ui.loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = IsletColors.Accent)
             }
-            is SearchUi.Playlist -> {
-                val playlist = ui.playlist
-                SongList(
-                    songs = playlist.tracks,
-                    downloads = downloads,
-                    header = {
-                        PlaylistHeader(
-                            title = playlist.title,
-                            creator = playlist.creator,
-                            thumbnailUrl = playlist.thumbnailUrl,
-                            count = playlist.tracks.size,
-                            truncated = playlist.isTruncated,
-                            onDownloadAll = { vm.downloadAll(playlist.tracks, onMessage) }
-                        )
-                    },
-                    onPlay = { index -> vm.play(playlist.tracks, index) },
-                    onDownload = { onMessage(vm.download(it)) },
-                    onAddToPlaylist = onAddToPlaylist
-                )
+        } else {
+            Centered("Nothing to show yet. Search for a song to get started.")
+        }
+        return
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+        items(ui.shelves, key = { it.title }) { shelf ->
+            YtShelfRow(
+                shelf = shelf,
+                downloads = downloads,
+                onPlaySongs = onPlay,
+                onOpenArtist = onOpenArtist,
+                onOpenAlbum = onOpenAlbum,
+                onOpenOwnPlaylist = onOpenOwnPlaylist
+            )
+        }
+        if (ui.loading) {
+            item(key = "more_loading") {
+                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = IsletColors.Accent, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                }
             }
         }
     }
 }
 
+/** The results of one search: everything in the All tab, one list for any other tab. */
 @Composable
-private fun SongList(
+private fun ResultsView(
+    results: YtSearchResults,
+    tab: SearchTab,
+    downloads: Map<String, DownloadRecord>,
+    onShowTab: (SearchTab) -> Unit,
+    onPlay: (List<YtSong>, Int) -> Unit,
+    onDownload: (YtSong) -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit,
+    onOpenArtist: (YtArtist) -> Unit,
+    onOpenAlbum: (YtAlbum) -> Unit
+) {
+    if (results.isEmpty) {
+        Centered("Nothing found. Try another spelling, or paste a playlist link.")
+        return
+    }
+
+    when (tab) {
+        SearchTab.ALL -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)) {
+            if (results.songs.isNotEmpty()) {
+                item(key = "songs") {
+                    YtShelfRow(
+                        shelf = YtShelf.SongsShelf("Songs", results.songs.take(12)),
+                        downloads = downloads,
+                        onPlaySongs = onPlay,
+                        onShowAll = { onShowTab(SearchTab.SONGS) },
+                        trailing = {
+                            CircleButton(onClick = { onPlay(results.songs.shuffled(), 0) }, size = 40.dp) {
+                                Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle songs", modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    )
+                }
+            }
+            if (results.videos.isNotEmpty()) {
+                item(key = "videos") {
+                    YtShelfRow(
+                        shelf = YtShelf.SongsShelf("Videos", results.videos.take(12)),
+                        downloads = downloads,
+                        onPlaySongs = onPlay,
+                        onShowAll = { onShowTab(SearchTab.VIDEOS) }
+                    )
+                }
+            }
+            if (results.albums.isNotEmpty()) {
+                item(key = "albums") {
+                    YtShelfRow(
+                        shelf = YtShelf.AlbumsShelf("Albums", results.albums),
+                        downloads = downloads,
+                        onShowAll = { onShowTab(SearchTab.ALBUMS) },
+                        onOpenAlbum = onOpenAlbum
+                    )
+                }
+            }
+            if (results.artists.isNotEmpty()) {
+                item(key = "artists") {
+                    YtShelfRow(
+                        shelf = YtShelf.ArtistsShelf("Artists", results.artists),
+                        downloads = downloads,
+                        onShowAll = { onShowTab(SearchTab.ARTISTS) },
+                        onOpenArtist = onOpenArtist
+                    )
+                }
+            }
+            if (results.playlists.isNotEmpty()) {
+                item(key = "playlists") {
+                    YtShelfRow(
+                        shelf = YtShelf.AlbumsShelf("Playlists", results.playlists, isPlaylist = true),
+                        downloads = downloads,
+                        onShowAll = { onShowTab(SearchTab.PLAYLISTS) },
+                        onOpenAlbum = onOpenAlbum
+                    )
+                }
+            }
+        }
+        SearchTab.SONGS -> SongList(
+            songs = results.songs,
+            downloads = downloads,
+            header = null,
+            onPlay = { index -> onPlay(results.songs, index) },
+            onDownload = onDownload,
+            onAddToPlaylist = onAddToPlaylist
+        )
+        SearchTab.VIDEOS -> SongList(
+            songs = results.videos,
+            downloads = downloads,
+            header = null,
+            onPlay = { index -> onPlay(results.videos, index) },
+            onDownload = onDownload,
+            onAddToPlaylist = onAddToPlaylist
+        )
+        SearchTab.ALBUMS -> YtAlbumList(results.albums, isPlaylist = false, onOpen = onOpenAlbum)
+        SearchTab.ARTISTS -> YtArtistList(results.artists, onOpen = onOpenArtist)
+        SearchTab.PLAYLISTS -> YtAlbumList(results.playlists, isPlaylist = true, onOpen = onOpenAlbum)
+    }
+}
+
+@Composable
+internal fun SongList(
     songs: List<YtSong>,
     downloads: Map<String, DownloadRecord>,
     header: (@Composable () -> Unit)?,
@@ -236,7 +410,7 @@ internal fun SongRow(
 }
 
 @Composable
-private fun PlaylistHeader(
+internal fun PlaylistHeader(
     title: String,
     creator: String,
     thumbnailUrl: String?,
@@ -275,6 +449,254 @@ private fun PlaylistHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 10.dp)
             )
+        }
+    }
+}
+
+// endregion
+
+// region Shelves and cards
+
+/**
+ * One row on the home or search page: a title, an optional action, and the cards scrolling
+ * sideways under it.
+ */
+@Composable
+internal fun YtShelfRow(
+    shelf: YtShelf,
+    downloads: Map<String, DownloadRecord> = emptyMap(),
+    onShowAll: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onPlaySongs: (List<YtSong>, Int) -> Unit = { _, _ -> },
+    onOpenArtist: (YtArtist) -> Unit = {},
+    onOpenAlbum: (YtAlbum) -> Unit = {},
+    onOpenOwnPlaylist: (String) -> Unit = {}
+) {
+    Column(Modifier.fillMaxWidth()) {
+        ShelfHeader(shelf.title, onShowAll = onShowAll, trailing = trailing)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (shelf) {
+                is YtShelf.SongsShelf -> itemsIndexed(shelf.songs, key = { _, song -> song.videoId }) { index, song ->
+                    SongCard(song, downloads[song.videoId]) { onPlaySongs(shelf.songs, index) }
+                }
+                is YtShelf.AlbumsShelf -> items(shelf.albums, key = { it.id }) { album ->
+                    YtAlbumCard(album, shelf.isPlaylist) { onOpenAlbum(album) }
+                }
+                is YtShelf.ArtistsShelf -> items(shelf.artists, key = { it.channelUrl ?: it.name }) { artist ->
+                    YtArtistCard(artist) { onOpenArtist(artist) }
+                }
+                is YtShelf.PlaylistsShelf -> items(shelf.playlists, key = { it.id }) { playlist ->
+                    OwnPlaylistCard(playlist) { onOpenOwnPlaylist(playlist.id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShelfHeader(title: String, onShowAll: (() -> Unit)?, trailing: (@Composable () -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailing != null) {
+            trailing()
+            Spacer(Modifier.size(6.dp))
+        }
+        if (onShowAll != null) {
+            TextButton(onClick = onShowAll) {
+                Text(
+                    "Show all",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/** A song as a square card, with a tick on its cover once it is on the phone. */
+@Composable
+private fun SongCard(song: YtSong, record: DownloadRecord?, onClick: () -> Unit) {
+    Box {
+        Column(
+            Modifier.width(152.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)
+        ) {
+            Cover(song.thumbnailUrl, 152, RoundedCornerShape(18.dp))
+            Text(
+                song.title,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                song.artist.ifBlank { "Unknown artist" },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (record?.state == DownloadState.DONE) {
+            Box(
+                Modifier.padding(8.dp).size(26.dp).clip(CircleShape).background(IsletColors.Green.copy(alpha = 0.92f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = "Downloaded", tint = IsletColors.Midnight, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+/** An album, or a playlist when [isPlaylist] is set: cover, name and who made it. */
+@Composable
+private fun YtAlbumCard(album: YtAlbum, isPlaylist: Boolean, onClick: () -> Unit) {
+    Column(Modifier.width(148.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+        Box {
+            Cover(album.thumbnailUrl, 148, RoundedCornerShape(18.dp))
+            if (isPlaylist) {
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(8.dp).size(26.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.QueueMusic, contentDescription = "Playlist", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+        Text(
+            album.title,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            album.artist.ifBlank { if (album.trackCount > 0) "${album.trackCount} tracks" else "Album" },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun YtArtistCard(artist: YtArtist, onClick: () -> Unit) {
+    Column(
+        Modifier.width(120.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Cover(artist.thumbnailUrl, 112, CircleShape)
+        Text(
+            artist.name,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+/** A playlist made in Islet: its cover is the cover of its first song. */
+@Composable
+private fun OwnPlaylistCard(playlist: Playlist, onClick: () -> Unit) {
+    Column(Modifier.width(148.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
+        Box {
+            Cover(playlist.tracks.firstOrNull()?.thumbnailUrl, 148, RoundedCornerShape(18.dp))
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(8.dp).size(26.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.LibraryMusic, contentDescription = "Playlist", tint = Color.White, modifier = Modifier.size(16.dp))
+            }
+        }
+        Text(
+            playlist.name,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            if (playlist.tracks.size == 1) "1 song" else "${playlist.tracks.size} songs",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun YtAlbumList(albums: List<YtAlbum>, isPlaylist: Boolean, onOpen: (YtAlbum) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+        items(albums, key = { it.id }) { album ->
+            YtAlbumRow(album, isPlaylist, onClick = { onOpen(album) })
+        }
+    }
+}
+
+@Composable
+private fun YtAlbumRow(album: YtAlbum, isPlaylist: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Cover(album.thumbnailUrl, 56, RoundedCornerShape(16.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(album.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                listOfNotNull(
+                    album.artist.ifBlank { null },
+                    if (album.trackCount > 0) "${album.trackCount} tracks" else null
+                ).joinToString(" · "),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            if (isPlaylist) Icons.Rounded.QueueMusic else Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = IsletColors.TextDim,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun YtArtistList(artists: List<YtArtist>, onOpen: (YtArtist) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+        items(artists, key = { it.channelUrl ?: it.name }) { artist ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable { onOpen(artist) }.padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Cover(artist.thumbnailUrl, 56, CircleShape)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Artist",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }
