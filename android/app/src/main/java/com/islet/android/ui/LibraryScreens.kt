@@ -86,6 +86,9 @@ fun LibraryScreen(
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onAddToPlaylist: (YtSong) -> Unit,
+    needsAudioAccess: Boolean = false,
+    onAllowAudio: () -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     vm: LibraryViewModel = viewModel()
 ) {
     val playlists by vm.playlists.collectAsStateWithLifecycle()
@@ -136,6 +139,9 @@ fun LibraryScreen(
                 SongsPanel(
                     songs = ordered,
                     downloads = downloads,
+                    needsAudioAccess = needsAudioAccess,
+                    onAllowAudio = onAllowAudio,
+                    onOpenSettings = onOpenAppSettings,
                     sort = sort,
                     onSort = { sort = it },
                     onPlay = { index -> vm.play(ordered.map { it.toSong() }, index) },
@@ -166,6 +172,9 @@ fun LibraryScreen(
 private fun SongsPanel(
     songs: List<DownloadRecord>,
     downloads: Map<String, DownloadRecord>,
+    needsAudioAccess: Boolean,
+    onAllowAudio: () -> Unit,
+    onOpenSettings: () -> Unit,
     sort: SongSort,
     onSort: (SongSort) -> Unit,
     onPlay: (Int) -> Unit,
@@ -207,6 +216,14 @@ private fun SongsPanel(
                 }
             }
         }
+        if (needsAudioAccess) {
+            item(key = "audio_access") {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    AudioAccessCard(onAllow = onAllowAudio, onOpenSettings = onOpenSettings)
+                }
+            }
+        }
+
         if (songs.isNotEmpty()) {
             item(key = "count") {
                 Text(
@@ -221,7 +238,7 @@ private fun SongsPanel(
         if (songs.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "Songs you download show up here and play without internet.",
+                    "Allow access to the music on your phone to see the songs that are already there, or download one from YouTube Music.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
@@ -231,7 +248,8 @@ private fun SongsPanel(
             itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
                 SongRow(
                     song = record.toSong(),
-                    record = downloads[record.videoId],
+                    // The row itself is already on the phone, so it shows as downloaded
+                    record = downloads[record.videoId] ?: record,
                     onClick = { onPlay(index) },
                     onDownload = {},
                     onAddToPlaylist = { onAddToPlaylist(record.toSong()) }

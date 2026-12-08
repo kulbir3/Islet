@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.islet.android.PlaybackService
+import com.islet.android.local.DeviceMusic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,8 +50,11 @@ class PlayerConnection(private val context: Context) {
         if (songs.isEmpty()) return
         val store = YoutubeServices.get(context).store
         val items = songs.map { song ->
+            val local = DeviceMusic.isLocalId(song.videoId)
             val file = store.get(song.videoId)?.takeIf { it.state == DownloadState.DONE }?.fileUri
-            val uri = file ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
+            // A song from the phone's own library plays from its MediaStore entry
+            val uri = file ?: DeviceMusic.uriFor(song.videoId)
+                ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
             MediaItem.Builder()
                 .setMediaId(song.videoId)
                 .setUri(Uri.parse(uri))
@@ -58,7 +62,7 @@ class PlayerConnection(private val context: Context) {
                     MediaMetadata.Builder()
                         .setTitle(song.title)
                         .setArtist(song.artist)
-                        .setAlbumTitle("YouTube Music")
+                        .setAlbumTitle(if (local) "On this phone" else "YouTube Music")
                         .setArtworkUri(song.thumbnailUrl?.let { Uri.parse(it) })
                         .setDurationMs(song.durationMs.takeIf { it > 0 })
                         .build()

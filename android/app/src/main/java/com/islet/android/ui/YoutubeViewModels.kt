@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.islet.android.local.DeviceMusic
+import com.islet.android.local.LocalSong
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.DownloadSummary
@@ -177,10 +179,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     val playlists: StateFlow<List<Playlist>> = services.playlists.playlists
 
-    /** Songs saved on the device, newest first, one entry per song. */
-    val downloadedSongs: StateFlow<List<DownloadRecord>> = services.downloads.records
-        .map { it.downloadedSongs() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Songs saved on the phone, downloaded here or by another app, newest first, one per song. */
+    val downloadedSongs: StateFlow<List<DownloadRecord>> =
+        combine(services.downloads.records, services.deviceMusic.songs) { records, local ->
+            mergeSongs(records, local)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val downloads: StateFlow<Map<String, DownloadRecord>> = services.downloads.records
         .map { list -> list.associateBy { it.videoId } }
@@ -242,6 +245,46 @@ data class HomeUi(
     val active: Int = 0
 )
 
+/**
+ * A song found on the phone, shown the same way as a download: it is finished, it has a file to
+ * play, and it keeps the app's own sorting and playlist code working without a second list type.
+ */
+fun LocalSong.toRecord(): DownloadRecord = DownloadRecord(
+    videoId = playerId,
+    title = title,
+    artist = artist,
+    thumbnailUrl = artworkUri,
+    durationMs = durationMs,
+    state = DownloadState.DONE,
+    fileUri = uri,
+    updatedAt = addedAtMs
+)
+
+/** [text] without case or punctuation, so the same song matches itself across apps. */
+private fun matchText(text: String): String = text.lowercase().filter { it.isLetterOrDigit() }
+
+/** What makes two entries the same song: its name, its artist, and its length to the nearest 2s. */
+private fun matchKey(title: String, artist: String, durationMs: Long): String =
+    matchText(title) + "|" + matchText(artist) + "|" + (durationMs / 2000)
+
+/**
+ * The songs saved in the app plus the ones already on the phone. Songs Islet downloaded land in
+ * Music/Islet, so they are in both lists; each one is kept once, with the app's own cover.
+ */
+fun mergeSongs(records: List<DownloadRecord>, local: List<LocalSong>): List<DownloadRecord> {
+    val downloaded = records.downloadedSongs()
+    // The exact file, when the app saved this song itself
+    val savedFiles = downloaded.mapNotNullTo(HashSet()) { it.fileUri }
+    val seen = downloaded.mapTo(HashSet()) { matchKey(it.title, it.artist, it.durationMs) }
+    val fromPhone = ArrayList<LocalSong>()
+    for (song in local) {
+        if (song.uri in savedFiles) continue
+        if (seen.add(matchKey(song.title, song.artist, song.durationMs))) fromPhone += song
+    }
+    if (fromPhone.isEmpty()) return downloaded
+    return (downloaded + fromPhone.map { it.toRecord() }).sortedByDescending { it.updatedAt }
+}
+
 /** Only finished downloads, newest first, and never the same song twice. */
 fun List<DownloadRecord>.downloadedSongs(): List<DownloadRecord> =
     filter { it.state == DownloadState.DONE }
@@ -260,21 +303,21 @@ fun List<DownloadRecord>.artistsOf(): List<ArtistGroup> =
         .map { (artist, songs) -> ArtistGroup(name = artist, songs = songs) }
         .sortedByDescending { it.songs.size }
 
-/** Home's songs come from the downloads on this phone, so they play with no connection. */
+/** Home's songs come from the downloads and the phone's own library, so they play offline. */
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val services = YoutubeServices.get(app)
 
-    val state: StateFlow<HomeUi> = services.downloads.records
-        .map { records ->
+    val state: StateFlow<HomeUi> =
+        combine(services.downloads.records, services.deviceMusic.songs) { records, local ->
+            val songs = mergeSongs(records, local)
             HomeUi(
                 loading = false,
-                songs = records.downloadedSongs(),
-                albums = records.albumsOf(),
-                artists = records.artistsOf(),
+                songs = songs,
+                albums = songs.albumsOf(),
+                artists = songs.artistsOf(),
                 active = records.count { it.isActive }
             )
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
 
     fun play(songs: List<DownloadRecord>, index: Int) =
         services.player.playSongs(songs.map { it.toSong() }, index)

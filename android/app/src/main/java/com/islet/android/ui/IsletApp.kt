@@ -36,8 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.islet.android.Permissions
+import com.islet.android.Prefs
 import com.islet.android.R
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
@@ -68,14 +71,44 @@ fun IsletApp() {
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
 
-    // Downloads and playback both show a notification, which needs permission on Android 13+
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Reading the music already on the phone needs a permission, and so does the music notification
+    var audioGranted by remember { mutableStateOf(Permissions.canReadAudio(context)) }
+
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        audioGranted = granted
+        if (granted) services.deviceMusic.refresh()
+        askForNotifications()
+    }
+
+    // Ask for the phone's music once by itself; Home and Library can ask again afterwards
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        when {
+            audioGranted -> {
+                services.deviceMusic.refresh()
+                askForNotifications()
+            }
+            !Prefs.askedForAudio(context) -> {
+                Prefs.markAskedForAudio(context)
+                audioPermission.launch(Permissions.audioPermission())
+            }
+            else -> askForNotifications()
         }
+    }
+
+    // A permission turned on in the system settings is picked up when the app comes back
+    LifecycleResumeEffect(Unit) {
+        val granted = Permissions.canReadAudio(context)
+        audioGranted = granted
+        if (granted) services.deviceMusic.refresh()
+        onPauseOrDispose { }
     }
 
     BackHandler(enabled = overlay != null && !showPlayer) { overlay = null }
@@ -130,14 +163,20 @@ fun IsletApp() {
                         onOpenDownloads = { overlay = "downloads" },
                         onOpenLibrary = { tab = 2 },
                         onOpenSearch = { tab = 1 },
-                        onAddToPlaylist = { songToAdd = it }
+                        onAddToPlaylist = { songToAdd = it },
+                        needsAudioAccess = !audioGranted,
+                        onAllowAudio = { audioPermission.launch(Permissions.audioPermission()) },
+                        onOpenSettings = { Permissions.openAppSettings(context) }
                     )
                     tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
                     else -> LibraryScreen(
                         onOpenPlaylist = { overlay = "playlist:$it" },
                         onOpenDownloads = { overlay = "downloads" },
                         onOpenSettings = { overlay = "settings" },
-                        onAddToPlaylist = { songToAdd = it }
+                        onAddToPlaylist = { songToAdd = it },
+                        needsAudioAccess = !audioGranted,
+                        onAllowAudio = { audioPermission.launch(Permissions.audioPermission()) },
+                        onOpenAppSettings = { Permissions.openAppSettings(context) }
                     )
                 }
             }

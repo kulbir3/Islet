@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -36,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,9 @@ fun HomeScreen(
     onOpenLibrary: () -> Unit,
     onOpenSearch: () -> Unit,
     onAddToPlaylist: (YtSong) -> Unit,
+    needsAudioAccess: Boolean = false,
+    onAllowAudio: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     vm: HomeViewModel = viewModel()
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
@@ -79,6 +84,13 @@ fun HomeScreen(
     ) {
         item(key = "header") {
             HomeHeader(active = ui.active, onOpenDownloads = onOpenDownloads)
+        }
+
+        // The music already on the phone only shows up once Islet is allowed to read it
+        if (needsAudioAccess) {
+            item(key = "audio_access") {
+                AudioAccessCard(onAllow = onAllowAudio, onOpenSettings = onOpenSettings)
+            }
         }
 
         when {
@@ -305,6 +317,43 @@ private fun LoadingBlock() {
     }
 }
 
+/**
+ * Shown while Islet may not read the music already on the phone, which is why songs downloaded by
+ * other apps (or before Islet was installed) are missing.
+ */
+@Composable
+internal fun AudioAccessCard(onAllow: () -> Unit, onOpenSettings: () -> Unit) {
+    Column(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp)).background(IsletColors.Card).padding(20.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.LibraryMusic,
+                contentDescription = null,
+                tint = IsletColors.Accent,
+                modifier = Modifier.size(26.dp)
+            )
+            Text(
+                "Songs on this phone",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 12.dp)
+            )
+        }
+        Text(
+            "Allow access to the music already on your phone, whichever app downloaded it, and it shows up here ready to play offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AccentPill("Allow access", Icons.Rounded.LibraryMusic) { onAllow() }
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = onOpenSettings) { Text("App settings") }
+        }
+    }
+}
+
 /** Nothing on the phone yet: explain where songs come from. */
 @Composable
 private fun EmptyHome(onOpenSearch: () -> Unit) {
@@ -320,7 +369,7 @@ private fun EmptyHome(onOpenSearch: () -> Unit) {
             modifier = Modifier.padding(top = 12.dp)
         )
         Text(
-            "Download a song from YouTube Music and it shows up here, ready to play without internet.",
+            "Allow access to the music on your phone, or download a song from YouTube Music, and it shows up here ready to play without internet.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
