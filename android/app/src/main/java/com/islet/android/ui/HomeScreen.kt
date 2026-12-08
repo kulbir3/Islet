@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,9 +54,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.islet.android.R
+import com.islet.android.local.DeviceMusic
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.toSong
+
+/** Home's secondary text: lighter than the theme's dim colour, so it reads on the tinted gradient. */
+private val HomeDim = IsletColors.Text.copy(alpha = 0.86f)
+
+/** How many songs the grid shows: three across, two rows. */
+private const val GRID_COLUMNS = 3
+private const val GRID_SIZE = 6
 
 /**
  * Home: the music that is on the phone. Recently added songs, the albums they belong to and the
@@ -106,20 +114,12 @@ fun HomeScreen(
                     )
                 }
                 item(key = "recent") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        itemsIndexed(ui.songs, key = { _, record -> "r_" + record.videoId }) { index, record ->
-                            RecentCard(
-                                index = index + 1,
-                                record = record,
-                                onPlay = { vm.play(ui.songs, index) },
-                                onAddToPlaylist = { onAddToPlaylist(record.toSong()) },
-                                onOpenDownloads = onOpenDownloads
-                            )
-                        }
-                    }
+                    RecentGrid(
+                        songs = ui.songs,
+                        onPlay = { index -> vm.play(ui.songs, index) },
+                        onAddToPlaylist = { onAddToPlaylist(it.toSong()) },
+                        onOpenDownloads = onOpenDownloads
+                    )
                 }
 
                 if (ui.albums.isNotEmpty()) {
@@ -171,7 +171,7 @@ private fun HomeHeader(active: Int, onOpenDownloads: () -> Unit) {
             Text(
                 "Your music, offline",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = HomeDim
             )
         }
         CircleButton(onClick = onOpenDownloads, size = 48.dp) {
@@ -194,7 +194,9 @@ private fun SectionHeader(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(
+        title, style = MaterialTheme.typography.titleLarge, color = IsletColors.Text, modifier = Modifier.weight(1f)
+    )
         if (actionLabel != null && onAction != null) {
             CircleButton(onClick = onAction, size = 40.dp) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = actionLabel, modifier = Modifier.size(20.dp))
@@ -213,42 +215,64 @@ private fun SectionHeader(
     }
 }
 
+/** The newest songs on the phone: three across, two rows. */
+@Composable
+private fun RecentGrid(
+    songs: List<DownloadRecord>,
+    onPlay: (Int) -> Unit,
+    onAddToPlaylist: (DownloadRecord) -> Unit,
+    onOpenDownloads: () -> Unit
+) {
+    val rows = songs.take(GRID_SIZE).withIndex().chunked(GRID_COLUMNS)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (index, record) ->
+                    RecentCard(
+                        record = record,
+                        modifier = Modifier.weight(1f),
+                        onPlay = { onPlay(index) },
+                        onAddToPlaylist = { onAddToPlaylist(record) },
+                        onOpenDownloads = onOpenDownloads
+                    )
+                }
+                // Fewer than three songs: keep the row flush with the one above it
+                repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RecentCard(
-    index: Int,
     record: DownloadRecord,
+    modifier: Modifier = Modifier,
     onPlay: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenDownloads: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
 
-    Row(
-        Modifier.width(300.dp).clip(RoundedCornerShape(24.dp)).background(IsletColors.Card)
-            .clickable(onClick = onPlay).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            "$index",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(20.dp)
-        )
-        Cover(record.thumbnailUrl, 56, RoundedCornerShape(14.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(record.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                listOfNotNull(formatDuration(record.durationMs), record.artist.ifBlank { "Unknown artist" })
-                    .joinToString(" · "),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    Column(modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlay)) {
         Box {
-            CircleButton(onClick = { menu = true }, size = 36.dp) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(18.dp))
+            WideCover(
+                url = record.thumbnailUrl,
+                // Phone songs carry the cover in their own file; the album-art link they also
+                // have hands back one picture for every album, so it is not used for them.
+                songUri = record.fileUri.takeIf { DeviceMusic.isLocalId(record.videoId) },
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+            )
+            CircleButton(
+                onClick = { menu = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                size = 30.dp,
+                container = IsletColors.Midnight.copy(alpha = 0.55f)
+            ) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = IsletColors.Text, modifier = Modifier.size(16.dp))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -268,6 +292,22 @@ private fun RecentCard(
                 )
             }
         }
+        Text(
+            record.title,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            color = IsletColors.Text,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            listOfNotNull(record.artist.ifBlank { "Unknown artist" }, formatDuration(record.durationMs))
+                .joinToString(" · "),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = HomeDim
+        )
     }
 }
 
@@ -287,7 +327,7 @@ private fun AlbumCard(album: AlbumGroup, onClick: () -> Unit) {
         Text(
             if (album.songs.size == 1) "1 song" else "${album.songs.size} songs",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = HomeDim
         )
     }
 }
@@ -343,7 +383,7 @@ internal fun AudioAccessCard(onAllow: () -> Unit, onOpenSettings: () -> Unit) {
         Text(
             "Allow access to the music already on your phone, whichever app downloaded it, and it shows up here ready to play offline.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = HomeDim,
             modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -371,7 +411,7 @@ private fun EmptyHome(onOpenSearch: () -> Unit) {
         Text(
             "Allow access to the music on your phone, or download a song from YouTube Music, and it shows up here ready to play without internet.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = HomeDim,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
         )

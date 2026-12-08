@@ -1,5 +1,8 @@
 package com.islet.android.ui
 
+import android.net.Uri
+import android.util.Size
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,14 +61,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +87,8 @@ import com.islet.android.youtube.YtArtist
 import com.islet.android.youtube.YtSearchResults
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.toSong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // region YouTube Music
 
@@ -896,21 +907,72 @@ private fun formatSpeed(bytesPerSec: Long): String =
 
 // region Shared bits
 
+/** Where MediaStore keeps the audio files themselves, as opposed to its album-art links. */
+private const val MEDIA_STORE_AUDIO = "content://media/external/audio/media/"
+
 @Composable
-internal fun Cover(url: String?, sizeDp: Int, shape: Shape = RoundedCornerShape(12.dp)) {
-    if (url.isNullOrBlank()) {
-        Box(
-            Modifier.size(sizeDp.dp).clip(shape).background(IsletColors.CardHigh),
+internal fun Cover(url: String?, sizeDp: Int, shape: Shape = RoundedCornerShape(12.dp), songUri: String? = null) {
+    val targetPx = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
+    CoverBox(url, songUri, Modifier.size(sizeDp.dp), shape, targetPx, (sizeDp * 0.5f).dp)
+}
+
+/** A cover that takes its width from the layout, for the cards on Home. */
+@Composable
+internal fun WideCover(url: String?, shape: Shape, modifier: Modifier, songUri: String? = null) {
+    // The size is not known until layout, so a square large enough for any card is asked for.
+    CoverBox(url, songUri, modifier, shape, GRID_ART_PX, 32.dp)
+}
+
+private const val GRID_ART_PX = 512
+
+/**
+ * A song already on the phone: the cover is read out of its own file. The album-art link MediaStore
+ * also offers hands back one shared picture for every album on newer Android versions, which is how
+ * the same cover ended up on songs that have nothing in common.
+ */
+@Composable
+private fun rememberFileArt(uri: String?, targetPx: Int): ImageBitmap? {
+    val resolver = LocalContext.current.contentResolver
+    return produceState<ImageBitmap?>(null, uri, targetPx) {
+        val source = uri?.takeIf { it.startsWith(MEDIA_STORE_AUDIO) && targetPx > 0 }
+        value = if (source == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                resolver.loadThumbnail(Uri.parse(source), Size(targetPx, targetPx), null).asImageBitmap()
+            }.getOrNull()
+        }
+    }.value
+}
+
+@Composable
+private fun CoverBox(
+    url: String?,
+    songUri: String?,
+    modifier: Modifier,
+    shape: Shape,
+    targetPx: Int,
+    iconSize: Dp
+) {
+    val fromFile = rememberFileArt(songUri ?: url, targetPx)
+    val phoneSong = songUri != null || url?.startsWith(MEDIA_STORE_AUDIO) == true
+    when {
+        fromFile != null -> Image(
+            bitmap = fromFile,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(shape)
+        )
+        // No art inside the file: a music note, never the shared album-art picture
+        phoneSong || url.isNullOrBlank() -> Box(
+            modifier.clip(shape).background(IsletColors.CardHigh),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = IsletColors.TextDim, modifier = Modifier.size((sizeDp * 0.5f).dp))
+            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = IsletColors.TextDim, modifier = Modifier.size(iconSize))
         }
-    } else {
-        AsyncImage(
+        else -> AsyncImage(
             model = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(sizeDp.dp).clip(shape)
+            modifier = modifier.clip(shape)
         )
     }
 }
