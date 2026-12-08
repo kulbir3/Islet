@@ -72,7 +72,7 @@ class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
     ) { records, phone, playlists ->
         val songs = mergeSongs(records, phone)
         buildList {
-            if (songs.isNotEmpty()) add(YtShelf.SongsShelf("Recent", songs.take(12).map { it.toSong() }))
+            if (songs.isNotEmpty()) add(YtShelf.SongsShelf("Recents", songs.take(12).map { it.toSong() }))
             val artists = songs.artistsOf()
             if (artists.isNotEmpty()) {
                 add(
@@ -89,12 +89,12 @@ class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<YtHomeUi> = combine(local, online, onlineLoading) { localShelves, onlineShelves, loading ->
         // The rows are put in the order the screen shows them, wherever they came from
         val shelves = buildList {
+            addAll(localShelves.filterIsInstance<YtShelf.SongsShelf>())          // Recents
             addAll(onlineShelves.filter { it.title == RECOMMENDED })
+            addAll(onlineShelves.filter { it.title.startsWith(MORE_LIKE) })
             addAll(localShelves.filterIsInstance<YtShelf.ArtistsShelf>())
-            addAll(localShelves.filterIsInstance<YtShelf.SongsShelf>())
             addAll(onlineShelves.filter { it.title == MIXES })
             addAll(localShelves.filterIsInstance<YtShelf.PlaylistsShelf>())
-            addAll(onlineShelves.filter { it.title.startsWith(MORE_LIKE) })
         }
         YtHomeUi(shelves = shelves, loading = loading && shelves.isEmpty())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YtHomeUi())

@@ -197,7 +197,8 @@ fun IsletApp() {
                         onOpenArtist = { openArtist = it },
                         onOpenAlbum = { openPlaylistId = it.id },
                         onOpenOwnPlaylist = { overlay = "playlist:$it" },
-                        onOpenPlaylistLink = { openPlaylistId = it }
+                        onOpenPlaylistLink = { openPlaylistId = it },
+                        onOpenLibrary = { tab = 2 }
                     )
                     else -> LibraryScreen(
                         onOpenPlaylist = { overlay = "playlist:$it" },
