@@ -17,15 +17,12 @@ import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.summary
 import com.islet.android.youtube.toSong
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -59,9 +56,9 @@ data class YtHomeUi(
 /**
  * The YouTube Music home: rows of songs, artists, albums and playlists. The rows that are about
  * this phone (recent songs, favourite artists, saved playlists) come from the library, and the
- * rest are found on YouTube Music with the artists you listen to most as the starting point.
+ * rest are recommendations from YouTube Music, mostly Japanese and Korean pop with a few English
+ * songs in between.
  */
-@OptIn(FlowPreview::class)
 class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
     private val services = YoutubeServices.get(app)
 
@@ -103,46 +100,34 @@ class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YtHomeUi())
 
     private var loader: Job? = null
-    private var loadedSeeds: List<String>? = null
 
     init {
-        // What to suggest from: the artists of the songs on this phone. The short pause lets the
-        // first scan of the phone finish, so the suggestions are not built on an empty library.
-        val seeds = combine(services.downloads.records, services.deviceMusic.songs) { records, phone ->
-            mergeSongs(records, phone).topArtists(2)
-        }.debounce(700).distinctUntilChanged()
-
-        viewModelScope.launch {
-            seeds.collect { artists -> loadOnline(artists) }
-        }
+        loadOnline()
     }
 
-    private fun loadOnline(artists: List<String>) {
-        if (artists == loadedSeeds && !online.value.isEmpty()) return
-        loadedSeeds = artists
+    private fun loadOnline() {
         loader?.cancel()
         online.value = emptyList()
         onlineLoading.value = true
 
-        val primary = artists.firstOrNull() ?: DEFAULT_SEED
-        val second = artists.getOrNull(1) ?: primary
-
         loader = viewModelScope.launch {
-            // The same first search feeds both rows that start from it
-            val recommended = async { services.repository.searchSongs(primary).getOrElse { emptyList() } }
+            // The home leans Japanese and Korean pop, with an English song every now and then
+            val jpop = async { services.repository.searchSongs(JPOP).getOrElse { emptyList() } }
+            val kpop = async { services.repository.searchSongs(KPOP).getOrElse { emptyList() } }
+            val english = async { services.repository.searchSongs(ENGLISH).getOrElse { emptyList() } }
+
+            val recommended = blend(jpop.await(), kpop.await(), english.await())
+            if (recommended.isNotEmpty()) addOnline(YtShelf.SongsShelf(RECOMMENDED, recommended))
+
             val jobs = listOf(
                 launch {
-                    val songs = recommended.await()
-                    if (songs.isNotEmpty()) addOnline(YtShelf.SongsShelf(RECOMMENDED, songs.take(12)))
+                    val kpopMix = services.repository.searchPlaylists("$KPOP mix").getOrElse { emptyList() }
+                    val jpopMix = services.repository.searchPlaylists("$JPOP mix").getOrElse { emptyList() }
+                    val mixed = blendAlbums(jpopMix, kpopMix)
+                    if (mixed.isNotEmpty()) addOnline(YtShelf.AlbumsShelf(MIXES, mixed, isPlaylist = true))
                 },
                 launch {
-                    services.repository.searchPlaylists("$primary mix")
-                        .onSuccess { albums ->
-                            if (albums.isNotEmpty()) addOnline(YtShelf.AlbumsShelf(MIXES, albums.take(12), isPlaylist = true))
-                        }
-                },
-                launch {
-                    loadMoreLike(primary, second, recommended.await())
+                    loadMoreLike(recommended)
                 }
             )
             jobs.forEach { it.join() }
@@ -151,15 +136,11 @@ class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "More like": albums by a close neighbour of the artist we started from. The neighbour is
-     * another artist that shows up in the first results, which keeps the row relevant; with only
-     * one artist to go on, it falls back to the second artist of the library, then to the first.
+     * "More like": albums by one of the artists in the recommendations, so the row follows the
+     * same Japanese and Korean pop taste the other rows are built from.
      */
-    private suspend fun loadMoreLike(primary: String, second: String, recommended: List<YtSong>) {
-        val neighbour = recommended.map { it.artist }
-            .firstOrNull { it.isNotBlank() && !it.equals(primary, ignoreCase = true) }
-            ?: second
-        if (neighbour.equals(primary, ignoreCase = true)) return
+    private suspend fun loadMoreLike(recommended: List<YtSong>) {
+        val neighbour = recommended.map { it.artist }.firstOrNull { it.isNotBlank() } ?: return
         services.repository.searchAlbums(neighbour).onSuccess { albums ->
             if (albums.isNotEmpty()) addOnline(YtShelf.AlbumsShelf("$MORE_LIKE $neighbour", albums.take(12)))
         }
@@ -176,22 +157,59 @@ class YtHomeViewModel(app: Application) : AndroidViewModel(app) {
         const val MIXES = "Your top mix"
         const val MORE_LIKE = "More like"
 
-        /** Shown before anything has been downloaded, so the page is never empty. */
-        const val DEFAULT_SEED = "top hits"
+        // What the suggestions are searched for. Two in five songs comes from each of these, and
+        // one in five is English, so the home is mostly Japanese and Korean pop.
+        const val JPOP = "j-pop hits"
+        const val KPOP = "k-pop hits"
+        const val ENGLISH = "english pop hits"
     }
 }
 
-/** The artists heard most in [this] list, most played first. */
-private fun List<DownloadRecord>.topArtists(limit: Int): List<String> =
-    mapNotNull { record ->
-        record.artist.takeIf { it.isNotBlank() && !it.equals("Unknown artist", ignoreCase = true) }
+/**
+ * The suggestion row: two Japanese songs, two Korean ones, then one English, repeated. Songs that
+ * turn up more than once are kept once, and the row stops at [size].
+ */
+private fun blend(
+    jpop: List<YtSong>,
+    kpop: List<YtSong>,
+    english: List<YtSong>,
+    size: Int = 14
+): List<YtSong> {
+    val mixed = ArrayList<YtSong>(size)
+    val seen = HashSet<String>()
+    var j = 0
+    var k = 0
+    var e = 0
+    while (mixed.size < size && (j < jpop.size || k < kpop.size || e < english.size)) {
+        val song = when {
+            mixed.size % 5 == 4 && e < english.size -> english[e++]
+            mixed.size % 2 == 0 && j < jpop.size -> jpop[j++]
+            k < kpop.size -> kpop[k++]
+            j < jpop.size -> jpop[j++]
+            e < english.size -> english[e++]
+            else -> break
+        }
+        if (seen.add(song.videoId)) mixed += song
     }
-        .groupingBy { it }
-        .eachCount()
-        .entries
-        .sortedByDescending { it.value }
-        .take(limit)
-        .map { it.key }
+    return mixed
+}
+
+/** Playlist mixes, Korean and Japanese taken alternately. */
+private fun blendAlbums(jpop: List<YtAlbum>, kpop: List<YtAlbum>, size: Int = 12): List<YtAlbum> {
+    val mixed = ArrayList<YtAlbum>(size)
+    val seen = HashSet<String>()
+    var j = 0
+    var k = 0
+    while (mixed.size < size && (j < jpop.size || k < kpop.size)) {
+        val album = when {
+            mixed.size % 2 == 0 && k < kpop.size -> kpop[k++]
+            j < jpop.size -> jpop[j++]
+            else -> kpop[k++]
+        }
+        if (seen.add(album.id)) mixed += album
+    }
+    return mixed
+}
 
 // endregion
 
