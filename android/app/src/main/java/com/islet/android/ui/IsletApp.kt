@@ -74,32 +74,28 @@ fun IsletApp() {
     // Reading the music already on the phone needs a permission, and so does the music notification
     var audioGranted by remember { mutableStateOf(Permissions.canReadAudio(context)) }
 
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun askForNotifications() {
-        if (Build.VERSION.SDK_INT < 33) return
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!granted) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
-    val audioPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // The music permission and the notification one are asked for together, like PixelPlay does
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val granted = results[Permissions.audioPermission()] ?: audioGranted
         audioGranted = granted
         if (granted) services.deviceMusic.refresh()
-        askForNotifications()
     }
 
-    // Ask for the phone's music once by itself; Home and Library can ask again afterwards
+    // Ask once by itself; the cards on Home and Library can ask again afterwards
     LaunchedEffect(Unit) {
-        when {
-            audioGranted -> {
-                services.deviceMusic.refresh()
-                askForNotifications()
-            }
-            !Prefs.askedForAudio(context) -> {
-                Prefs.markAskedForAudio(context)
-                audioPermission.launch(Permissions.audioPermission())
-            }
-            else -> askForNotifications()
+        val needsAudio = !audioGranted && !Prefs.askedForAudio(context)
+        val needsNotifications = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (audioGranted) services.deviceMusic.refresh()
+        if (needsAudio || needsNotifications) {
+            if (needsAudio) Prefs.markAskedForAudio(context)
+            permissions.launch(
+                buildList {
+                    if (needsAudio) add(Permissions.audioPermission())
+                    if (needsNotifications) add(Manifest.permission.POST_NOTIFICATIONS)
+                }.toTypedArray()
+            )
         }
     }
 
@@ -165,7 +161,7 @@ fun IsletApp() {
                         onOpenSearch = { tab = 1 },
                         onAddToPlaylist = { songToAdd = it },
                         needsAudioAccess = !audioGranted,
-                        onAllowAudio = { audioPermission.launch(Permissions.audioPermission()) },
+                        onAllowAudio = { permissions.launch(arrayOf(Permissions.audioPermission())) },
                         onOpenSettings = { Permissions.openAppSettings(context) }
                     )
                     tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
@@ -175,7 +171,7 @@ fun IsletApp() {
                         onOpenSettings = { overlay = "settings" },
                         onAddToPlaylist = { songToAdd = it },
                         needsAudioAccess = !audioGranted,
-                        onAllowAudio = { audioPermission.launch(Permissions.audioPermission()) },
+                        onAllowAudio = { permissions.launch(arrayOf(Permissions.audioPermission())) },
                         onOpenAppSettings = { Permissions.openAppSettings(context) }
                     )
                 }

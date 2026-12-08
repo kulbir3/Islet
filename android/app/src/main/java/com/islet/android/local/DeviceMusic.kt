@@ -2,12 +2,16 @@ package com.islet.android.local
 
 import android.content.ContentUris
 import android.content.Context
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import com.islet.android.Permissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +39,8 @@ data class LocalSong(
 
 /**
  * The music that is already on the phone: anything MediaStore calls audio, whichever app put it
- * there. This is what makes songs downloaded before Islet (or by YouTube Music itself) show up.
- * Reading needs the audio permission on Android 13+, and storage permission before that.
+ * there. This is what makes songs downloaded before Islet (or by another app) show up. Reading
+ * needs the audio permission on Android 13+, and storage permission before that.
  */
 object DeviceMusic {
     const val ID_PREFIX = "local:"
@@ -44,7 +48,13 @@ object DeviceMusic {
     /** Anything shorter than this is a notification or a recording, not a song. */
     private const val MIN_DURATION_MS = 5_000L
 
+    /** Where this app saves the songs it downloads, as it appears inside a file path. */
+    private const val OWN_DOWNLOADS_SEGMENT = "/Music/Islet/"
+
     private val ALBUM_ART_BASE: Uri = Uri.parse("content://media/external/audio/albumart")
+
+    private val MIDI_MIME_TYPES = arrayOf("audio/midi", "audio/x-midi", "audio/sp-midi", "audio/x-mid")
+    private val MIDI_EXTENSIONS = arrayOf("%.mid", "%.midi")
 
     fun isLocalId(id: String): Boolean = id.startsWith(ID_PREFIX)
 
@@ -52,6 +62,30 @@ object DeviceMusic {
     fun uriFor(id: String): String? =
         id.removePrefix(ID_PREFIX).toLongOrNull()
             ?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it).toString() }
+
+    /**
+     * The rows worth showing as songs.
+     *
+     * The length is not trusted on its own: a downloaded stream is often indexed with no duration
+     * at all (or with `IS_MUSIC` left at 0, which is why that column is not used), and a song the
+     * user chose to download must never be hidden by a length filter. Files in this app's own
+     * folder and MIDI files always pass; everything else has to be long enough to be music.
+     */
+    private fun selection(): Pair<String, Array<String>> {
+        val mimePlaceholders = MIDI_MIME_TYPES.joinToString(",") { "?" }
+        val extensions = MIDI_EXTENSIONS.joinToString(" OR ") { "LOWER(${MediaStore.Audio.Media.DATA}) LIKE ?" }
+        val selection = buildString {
+            append("(")
+            append("${MediaStore.Audio.Media.DURATION} >= ?")
+            append(" OR LOWER(COALESCE(${MediaStore.Audio.Media.MIME_TYPE}, '')) IN ($mimePlaceholders)")
+            append(" OR $extensions")
+            append(" OR ${MediaStore.Audio.Media.DATA} LIKE '%$OWN_DOWNLOADS_SEGMENT%'")
+            append(")")
+            append(" AND COALESCE(${MediaStore.Audio.Media.TITLE}, '') != ''")
+            append(" AND ${MediaStore.Audio.Media.DATA} IS NOT NULL")
+        }
+        return selection to (arrayOf(MIN_DURATION_MS.toString()) + MIDI_MIME_TYPES + MIDI_EXTENSIONS)
+    }
 
     /** Every song on the phone, newest first. Empty without the permission. */
     fun load(context: Context): List<LocalSong> {
@@ -65,13 +99,14 @@ object DeviceMusic {
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.ALBUM_ID
         )
+        val (where, whereArgs) = selection()
         val found = ArrayList<LocalSong>()
         runCatching {
             context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 projection,
-                "${MediaStore.Audio.Media.DURATION} >= ?",
-                arrayOf(MIN_DURATION_MS.toString()),
+                where,
+                whereArgs,
                 "${MediaStore.Audio.Media.DATE_ADDED} DESC"
             )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -109,13 +144,24 @@ object DeviceMusic {
     private fun String.cleanTag(): String = if (this == MediaStore.UNKNOWN_STRING) "" else trim()
 }
 
-/** Keeps the songs found on the phone, and looks again when asked. */
+/** Keeps the songs found on the phone, and looks again when the phone's music changes. */
 class DeviceMusicRepository(context: Context, private val scope: CoroutineScope) {
     private val app = context.applicationContext
     private val _songs = MutableStateFlow<List<LocalSong>>(emptyList())
     val songs: StateFlow<List<LocalSong>> = _songs.asStateFlow()
 
     private var scan: Job? = null
+    private var pending: Job? = null
+
+    init {
+        // A song saved by any app, this one included, becomes part of the library on its own
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) = scheduleRefresh()
+        }
+        runCatching {
+            app.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observer)
+        }.onFailure { Timber.w(it, "Could not watch the phone's music") }
+    }
 
     /** Reads the phone's music again. Cheap to call often: a scan already running is reused. */
     fun refresh() {
@@ -125,5 +171,18 @@ class DeviceMusicRepository(context: Context, private val scope: CoroutineScope)
         }
         if (scan?.isActive == true) return
         scan = scope.launch(Dispatchers.IO) { _songs.value = DeviceMusic.load(app) }
+    }
+
+    /** MediaStore reports every file of a download one by one, so wait for it to settle. */
+    private fun scheduleRefresh() {
+        pending?.cancel()
+        pending = scope.launch {
+            delay(SCAN_SETTLE_MS)
+            refresh()
+        }
+    }
+
+    private companion object {
+        const val SCAN_SETTLE_MS = 2_000L
     }
 }
