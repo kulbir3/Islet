@@ -331,6 +331,9 @@ class IslandController(private val context: Context) {
     private fun ensureAttached(): Boolean {
         if (attached) return true
         if (!Prefs.enabled(context) || !Settings.canDrawOverlays(context)) return false
+        // Some phones already show their own island at the top. Two of them look like a bug, so
+        // Islet stays out of the way there.
+        if (DeviceCapabilities.islandSupport().native) return false
 
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or

@@ -177,9 +177,9 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
 
     val playlists: StateFlow<List<Playlist>> = services.playlists.playlists
 
-    /** Songs saved on the device, newest first. */
+    /** Songs saved on the device, newest first, one entry per song. */
     val downloadedSongs: StateFlow<List<DownloadRecord>> = services.downloads.records
-        .map { list -> list.filter { it.state == DownloadState.DONE } }
+        .map { it.downloadedSongs() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val downloads: StateFlow<Map<String, DownloadRecord>> = services.downloads.records
@@ -221,4 +221,64 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
             onMessage(message)
         }
     }
+}
+
+/** One album on Home: the songs by one artist that are saved on the phone. */
+data class AlbumGroup(val name: String, val artist: String, val songs: List<DownloadRecord>) {
+    val coverUrl: String? get() = songs.firstOrNull()?.thumbnailUrl
+}
+
+/** One artist on Home, with everything of theirs that is saved on the phone. */
+data class ArtistGroup(val name: String, val songs: List<DownloadRecord>) {
+    val coverUrl: String? get() = songs.firstOrNull()?.thumbnailUrl
+}
+
+/** What Home shows: the downloaded songs, and the albums and artists they add up to. */
+data class HomeUi(
+    val loading: Boolean = true,
+    val songs: List<DownloadRecord> = emptyList(),
+    val albums: List<AlbumGroup> = emptyList(),
+    val artists: List<ArtistGroup> = emptyList(),
+    val active: Int = 0
+)
+
+/** Only finished downloads, newest first, and never the same song twice. */
+fun List<DownloadRecord>.downloadedSongs(): List<DownloadRecord> =
+    filter { it.state == DownloadState.DONE }
+        .distinctBy { it.videoId }
+        .sortedByDescending { it.updatedAt }
+
+fun List<DownloadRecord>.albumsOf(): List<AlbumGroup> =
+    downloadedSongs()
+        .groupBy { it.artist.ifBlank { "Unknown artist" } }
+        .map { (artist, songs) -> AlbumGroup(name = artist, artist = artist, songs = songs) }
+        .sortedByDescending { it.songs.size }
+
+fun List<DownloadRecord>.artistsOf(): List<ArtistGroup> =
+    downloadedSongs()
+        .groupBy { it.artist.ifBlank { "Unknown artist" } }
+        .map { (artist, songs) -> ArtistGroup(name = artist, songs = songs) }
+        .sortedByDescending { it.songs.size }
+
+/** Home's songs come from the downloads on this phone, so they play with no connection. */
+class HomeViewModel(app: Application) : AndroidViewModel(app) {
+    private val services = YoutubeServices.get(app)
+
+    val state: StateFlow<HomeUi> = services.downloads.records
+        .map { records ->
+            HomeUi(
+                loading = false,
+                songs = records.downloadedSongs(),
+                albums = records.albumsOf(),
+                artists = records.artistsOf(),
+                active = records.count { it.isActive }
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
+
+    fun play(songs: List<DownloadRecord>, index: Int) =
+        services.player.playSongs(songs.map { it.toSong() }, index)
+
+    fun shuffle(songs: List<DownloadRecord>) =
+        services.player.playSongs(songs.shuffled().map { it.toSong() }, 0)
 }

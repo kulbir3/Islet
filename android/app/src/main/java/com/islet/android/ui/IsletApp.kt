@@ -44,8 +44,9 @@ import com.islet.android.youtube.YtSong
 import kotlinx.coroutines.launch
 
 /**
- * Three tabs: Home (the island and its set-up), YouTube Music (search) and Library.
- * Downloads and a playlist open on top of the tabs, and the player with lyrics over everything.
+ * Three tabs: Home (the music saved on the phone), YouTube Music (search) and Library.
+ * Downloads, a playlist and Settings open on top of the tabs, and the player with lyrics over
+ * everything.
  */
 @Composable
 fun IsletApp() {
@@ -113,6 +114,7 @@ fun IsletApp() {
             Box(Modifier.padding(padding).fillMaxSize()) {
                 val current = overlay
                 when {
+                    current == "settings" -> SettingsScreen(onBack = { overlay = null })
                     current == "downloads" -> DownloadsScreen(
                         onMessage = showMessage,
                         onBack = { overlay = null },
@@ -124,11 +126,17 @@ fun IsletApp() {
                         onMessage = showMessage,
                         onAddToPlaylist = { songToAdd = it }
                     )
-                    tab == 0 -> HomeScreen(onOpenDownloads = { overlay = "downloads" }, onOpenSearch = { tab = 1 })
+                    tab == 0 -> HomeScreen(
+                        onOpenDownloads = { overlay = "downloads" },
+                        onOpenLibrary = { tab = 2 },
+                        onOpenSearch = { tab = 1 },
+                        onAddToPlaylist = { songToAdd = it }
+                    )
                     tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
                     else -> LibraryScreen(
                         onOpenPlaylist = { overlay = "playlist:$it" },
                         onOpenDownloads = { overlay = "downloads" },
+                        onOpenSettings = { overlay = "settings" },
                         onAddToPlaylist = { songToAdd = it }
                     )
                 }

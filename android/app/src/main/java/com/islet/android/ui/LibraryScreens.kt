@@ -20,11 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
@@ -52,16 +55,36 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.Playlist
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.toSong
 
 // region Library
 
+/** How the songs in the Library are ordered. */
+enum class SongSort(val label: String) {
+    NEWEST("Newest first"),
+    OLDEST("Oldest first"),
+    TITLE("Name"),
+    ARTIST("Artist"),
+    LONGEST("Longest first")
+}
+
+/** Sorts the saved songs the way the Library's sort button was last set to. */
+internal fun List<DownloadRecord>.sortedFor(sort: SongSort): List<DownloadRecord> = when (sort) {
+    SongSort.NEWEST -> sortedByDescending { it.updatedAt }
+    SongSort.OLDEST -> sortedBy { it.updatedAt }
+    SongSort.TITLE -> sortedBy { it.title.lowercase() }
+    SongSort.ARTIST -> sortedBy { it.artist.lowercase() }
+    SongSort.LONGEST -> sortedByDescending { it.durationMs }
+}
+
 @Composable
 fun LibraryScreen(
     onOpenPlaylist: (String) -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAddToPlaylist: (YtSong) -> Unit,
     vm: LibraryViewModel = viewModel()
 ) {
@@ -69,13 +92,20 @@ fun LibraryScreen(
     val songs by vm.downloadedSongs.collectAsStateWithLifecycle()
     val downloads by vm.downloads.collectAsStateWithLifecycle()
     val active by vm.activeDownloads.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableIntStateOf(0) }
+    var section by rememberSaveable { mutableIntStateOf(0) } // 0 songs, 1 playlists
+    var sort by rememberSaveable { mutableStateOf(SongSort.NEWEST) }
     var creating by remember { mutableStateOf(false) }
+    val ordered = remember(songs, sort) { songs.sortedFor(sort) }
 
     Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.16f), IsletColors.Midnight), endY = 800f))
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.16f), IsletColors.Midnight), endY = 800f)
+        )
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             ScreenTitle("Library", Modifier.weight(1f))
             // The way to the Downloads page
             CircleButton(onClick = onOpenDownloads, size = 48.dp) {
@@ -83,11 +113,19 @@ fun LibraryScreen(
                     Icon(Icons.Rounded.Download, contentDescription = "Downloads")
                 }
             }
+            Spacer(Modifier.size(8.dp))
+            // Settings live here now
+            CircleButton(onClick = onOpenSettings, size = 48.dp) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+            }
         }
 
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillChip("Playlists", selected = section == 0, onClick = { section = 0 })
-            PillChip("Songs", selected = section == 1, onClick = { section = 1 })
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PillChip("Songs", selected = section == 0, onClick = { section = 0 })
+            PillChip("Playlists", selected = section == 1, onClick = { section = 1 })
         }
 
         // The content sits in a big rounded panel, like in PixelPlay
@@ -95,58 +133,17 @@ fun LibraryScreen(
             Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)
         ) {
             if (section == 0) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
-                    item(key = "new") {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            AccentPill("New playlist", Icons.Rounded.Add) { creating = true }
-                        }
-                    }
-                    if (playlists.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                "Make a playlist, then add songs with the playlist button next to any song.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                            )
-                        }
-                    } else {
-                        items(playlists, key = { "p_" + it.id }) { playlist ->
-                            PlaylistRow(playlist, onClick = { onOpenPlaylist(playlist.id) })
-                        }
-                    }
-                }
+                SongsPanel(
+                    songs = ordered,
+                    downloads = downloads,
+                    sort = sort,
+                    onSort = { sort = it },
+                    onPlay = { index -> vm.play(ordered.map { it.toSong() }, index) },
+                    onShuffle = { if (ordered.isNotEmpty()) vm.play(ordered.shuffled().map { it.toSong() }, 0) },
+                    onAddToPlaylist = onAddToPlaylist
+                )
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
-                    if (songs.isNotEmpty()) {
-                        item(key = "actions") {
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AccentPill("Play all", Icons.Rounded.PlayArrow) { vm.playDownloaded(songs, 0) }
-                                SoftPill("Shuffle", Icons.Rounded.Shuffle) { vm.playDownloaded(songs.shuffled(), 0) }
-                            }
-                        }
-                    }
-                    if (songs.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                "Songs you download show up here and play without internet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                            )
-                        }
-                    } else {
-                        itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
-                            SongRow(
-                                song = record.toSong(),
-                                record = downloads[record.videoId],
-                                onClick = { vm.playDownloaded(songs, index) },
-                                onDownload = {},
-                                onAddToPlaylist = { onAddToPlaylist(record.toSong()) }
-                            )
-                        }
-                    }
-                }
+                PlaylistsPanel(playlists = playlists, onCreate = { creating = true }, onOpen = onOpenPlaylist)
             }
         }
     }
@@ -162,6 +159,110 @@ fun LibraryScreen(
             },
             onDismiss = { creating = false }
         )
+    }
+}
+
+@Composable
+private fun SongsPanel(
+    songs: List<DownloadRecord>,
+    downloads: Map<String, DownloadRecord>,
+    sort: SongSort,
+    onSort: (SongSort) -> Unit,
+    onPlay: (Int) -> Unit,
+    onShuffle: () -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit
+) {
+    var sortMenu by remember { mutableStateOf(false) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+        item(key = "bar") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (songs.isNotEmpty()) {
+                    AccentPill("Play all", Icons.Rounded.PlayArrow) { onPlay(0) }
+                    Spacer(Modifier.size(8.dp))
+                    SoftPill("Shuffle", Icons.Rounded.Shuffle) { onShuffle() }
+                }
+                Spacer(Modifier.weight(1f))
+                Box {
+                    CircleButton(onClick = { sortMenu = true }, size = 48.dp) {
+                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort songs", modifier = Modifier.size(22.dp))
+                    }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        SongSort.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = {
+                                    sortMenu = false
+                                    onSort(option)
+                                },
+                                trailingIcon = {
+                                    if (option == sort) Icon(Icons.Rounded.Check, contentDescription = null)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (songs.isNotEmpty()) {
+            item(key = "count") {
+                Text(
+                    "${songs.size} songs · ${sort.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 4.dp)
+                )
+            }
+        }
+
+        if (songs.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    "Songs you download show up here and play without internet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                )
+            }
+        } else {
+            itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
+                SongRow(
+                    song = record.toSong(),
+                    record = downloads[record.videoId],
+                    onClick = { onPlay(index) },
+                    onDownload = {},
+                    onAddToPlaylist = { onAddToPlaylist(record.toSong()) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsPanel(playlists: List<Playlist>, onCreate: () -> Unit, onOpen: (String) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+        item(key = "new") {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                AccentPill("New playlist", Icons.Rounded.Add) { onCreate() }
+            }
+        }
+        if (playlists.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    "Make a playlist, then add songs with the playlist button next to any song.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                )
+            }
+        } else {
+            items(playlists, key = { "p_" + it.id }) { playlist ->
+                PlaylistRow(playlist, onClick = { onOpen(playlist.id) })
+            }
+        }
     }
 }
 
