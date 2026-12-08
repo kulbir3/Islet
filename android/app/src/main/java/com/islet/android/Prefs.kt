@@ -8,6 +8,7 @@ object Prefs {
     const val KEY_RECHECK = "recheck"
     const val KEY_THEME = "island_theme"
     const val KEY_AUDIO_ASKED = "audio_asked"
+    const val KEY_RECAP_MONTH = "recap_month"
 
     fun of(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("islet", Context.MODE_PRIVATE)
@@ -28,6 +29,13 @@ object Prefs {
 
     fun markAskedForAudio(context: Context) {
         of(context).edit().putBoolean(KEY_AUDIO_ASKED, true).apply()
+    }
+
+    /** The last month's recap that was opened, so only a new one is marked as new. */
+    fun recapMonth(context: Context): String? = of(context).getString(KEY_RECAP_MONTH, null)
+
+    fun markRecapOpened(context: Context, month: String) {
+        of(context).edit().putString(KEY_RECAP_MONTH, month).apply()
     }
 
     fun theme(context: Context): IslandTheme =

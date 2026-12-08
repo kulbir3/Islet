@@ -1,6 +1,8 @@
 package com.islet.android
 
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -11,6 +13,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.islet.android.stats.ListeningStats
 import com.islet.android.youtube.YoutubeDataSource
 import com.islet.android.youtube.YoutubeIds
 
@@ -20,6 +23,33 @@ import com.islet.android.youtube.YoutubeIds
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+
+    /** The monthly record: what played, for how long, on each day of the month. */
+    private val listening by lazy { ListeningStats(this) }
+    private val ticker = Handler(Looper.getMainLooper())
+
+    // Every tick adds a few seconds to the song that is playing, while it is playing
+    private val countTime = object : Runnable {
+        override fun run() {
+            val player = session?.player
+            if (player == null) return
+            if (player.isPlaying) {
+                val metadata = player.currentMediaItem?.mediaMetadata
+                if (metadata != null) {
+                    listening.add(
+                        whenMs = System.currentTimeMillis(),
+                        title = metadata.title?.toString().orEmpty(),
+                        artist = metadata.artist?.toString().orEmpty(),
+                        album = metadata.albumTitle?.toString().orEmpty()
+                            .takeUnless { it == "YouTube Music" || it == "On this phone" }.orEmpty(),
+                        coverUrl = metadata.artworkUri?.toString(),
+                        playedMs = TICK_MS
+                    )
+                }
+            }
+            ticker.postDelayed(this, TICK_MS)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +80,8 @@ class PlaybackService : MediaSessionService() {
         })
         session = MediaSession.Builder(this, player).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_islet) })
+
+        ticker.post(countTime)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -60,11 +92,18 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        ticker.removeCallbacks(countTime)
+        listening.flush()
         session?.run {
             player.release()
             release()
         }
         session = null
         super.onDestroy()
+    }
+
+    private companion object {
+        /** How often playing time is added to the record. */
+        const val TICK_MS = 5_000L
     }
 }

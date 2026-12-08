@@ -67,6 +67,8 @@ fun IsletApp() {
     // YouTube Music pages opened on top of the tabs: one artist, or one album or playlist
     var openArtist by remember { mutableStateOf<YtArtist?>(null) }
     var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The month's recap, opened from the card on Home
+    var showRecap by rememberSaveable { mutableStateOf(false) }
 
     val playlists by library.playlists.collectAsStateWithLifecycle()
     val activeCount by library.activeDownloads.collectAsStateWithLifecycle()
@@ -113,9 +115,10 @@ fun IsletApp() {
     }
 
     BackHandler(
-        enabled = !showPlayer && (overlay != null || openPlaylistId != null || openArtist != null || tab != 0)
+        enabled = !showPlayer && (showRecap || overlay != null || openPlaylistId != null || openArtist != null || tab != 0)
     ) {
         when {
+            showRecap -> showRecap = false
             overlay != null -> overlay = null
             openPlaylistId != null -> openPlaylistId = null
             openArtist != null -> openArtist = null
@@ -158,6 +161,7 @@ fun IsletApp() {
                 val artist = openArtist
                 val albumId = openPlaylistId
                 when {
+                    showRecap -> RecapScreen(onBack = { showRecap = false })
                     current == "settings" -> SettingsScreen(onBack = { overlay = null })
                     current == "downloads" -> DownloadsScreen(
                         onMessage = showMessage,
@@ -189,7 +193,8 @@ fun IsletApp() {
                         onAddToPlaylist = { songToAdd = it },
                         needsAudioAccess = !audioGranted,
                         onAllowAudio = { permissions.launch(arrayOf(Permissions.audioPermission())) },
-                        onOpenSettings = { Permissions.openAppSettings(context) }
+                        onOpenSettings = { Permissions.openAppSettings(context) },
+                        onOpenRecap = { showRecap = true }
                     )
                     tab == 1 -> YoutubeMusicScreen(
                         onMessage = showMessage,

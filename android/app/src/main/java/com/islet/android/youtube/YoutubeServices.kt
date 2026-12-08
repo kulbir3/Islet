@@ -2,6 +2,7 @@ package com.islet.android.youtube
 
 import android.content.Context
 import com.islet.android.local.DeviceMusicRepository
+import com.islet.android.stats.ListeningStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,6 +16,9 @@ class YoutubeServices private constructor(app: Context) {
     val playlists = PlaylistStore(app)
     val lyrics = LyricsRepository(app)
     val player = PlayerConnection(app)
+
+    /** The monthly record of what was played, for the recap. */
+    val listening = ListeningStats(app)
 
     /** The songs already on the phone, found through MediaStore. */
     val deviceMusic = DeviceMusicRepository(app, appScope)

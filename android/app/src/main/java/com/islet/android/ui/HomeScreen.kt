@@ -2,6 +2,7 @@ package com.islet.android.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,11 +43,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.islet.android.R
 import com.islet.android.local.DeviceMusic
+import com.islet.android.stats.ListeningStats
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.YtSong
 import com.islet.android.youtube.toSong
@@ -79,6 +84,7 @@ fun HomeScreen(
     needsAudioAccess: Boolean = false,
     onAllowAudio: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onOpenRecap: (String) -> Unit = {},
     vm: HomeViewModel = viewModel()
 ) {
     val ui by vm.state.collectAsStateWithLifecycle()
@@ -99,6 +105,11 @@ fun HomeScreen(
             item(key = "audio_access") {
                 AudioAccessCard(onAllow = onAllowAudio, onOpenSettings = onOpenSettings)
             }
+        }
+
+        // A new month brings a new recap, so this card changes at the start of every month
+        ui.recap?.let { recap ->
+            item(key = "recap") { RecapCard(recap = recap, onClick = { onOpenRecap(recap.month) }) }
         }
 
         when {
@@ -179,6 +190,63 @@ private fun HomeHeader(active: Int, onOpenDownloads: () -> Unit) {
                 Icon(Icons.Rounded.Download, contentDescription = "Downloads")
             }
         }
+    }
+}
+
+/** The month's recap, tinted by its top song's cover. */
+@Composable
+private fun RecapCard(recap: HomeRecap, onClick: () -> Unit) {
+    val tint = rememberCoverColor(recap.coverUrl) ?: IsletColors.Accent
+    val shape = RoundedCornerShape(26.dp)
+    var opened by rememberSaveable { mutableStateOf(false) }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(lerp(Color(0xFF141418), tint, 0.42f), lerp(Color(0xFF101013), tint, 0.12f))
+                )
+            )
+            .border(1.dp, GlassRim, shape)
+            .clickable { opened = true; onClick() }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Cover(recap.coverUrl, 58, RoundedCornerShape(16.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${ListeningStats.monthName(recap.month)} recap",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = IsletColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (recap.isNew && !opened) {
+                    Box(
+                        Modifier.padding(start = 8.dp).clip(CircleShape).background(IsletColors.Accent)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("New", style = MaterialTheme.typography.labelSmall, color = IsletColors.OnAccent)
+                    }
+                }
+            }
+            Text(
+                listOfNotNull(recap.topArtist, ListeningStats.shortDuration(recap.totalSeconds))
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = HomeDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = "Open the recap",
+            tint = IsletColors.Text,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 

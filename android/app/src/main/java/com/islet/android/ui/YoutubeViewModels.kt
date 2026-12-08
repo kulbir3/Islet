@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.islet.android.Prefs
 import com.islet.android.local.DeviceMusic
 import com.islet.android.local.LocalSong
 import com.islet.android.youtube.DownloadRecord
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -243,12 +245,23 @@ data class ArtistGroup(val name: String, val songs: List<DownloadRecord>) {
     val coverUrl: String? get() = songs.firstOrNull()?.thumbnailUrl
 }
 
-/** What Home shows: the downloaded songs, and the albums and artists they add up to. */
+/** The newest month with listening in it, for the recap card on Home. */
+data class HomeRecap(
+    val month: String,
+    val totalSeconds: Long,
+    val topArtist: String?,
+    val coverUrl: String?,
+    /** True until that month's recap has been opened once. */
+    val isNew: Boolean
+)
+
+/** What Home shows: the downloaded songs, the albums and artists they add up to, and the recap. */
 data class HomeUi(
     val loading: Boolean = true,
     val songs: List<DownloadRecord> = emptyList(),
     val albums: List<AlbumGroup> = emptyList(),
     val artists: List<ArtistGroup> = emptyList(),
+    val recap: HomeRecap? = null,
     val active: Int = 0
 )
 
@@ -313,18 +326,39 @@ fun List<DownloadRecord>.artistsOf(): List<ArtistGroup> =
 /** Home's songs come from the downloads and the phone's own library, so they play offline. */
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val services = YoutubeServices.get(app)
+    private val context = app.applicationContext
+
+    // The monthly recap: read once, when Home first opens
+    private val recap: StateFlow<HomeRecap?> = flow {
+        emit(withContext(Dispatchers.IO) { buildRecap() })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val state: StateFlow<HomeUi> =
-        combine(services.downloads.records, services.deviceMusic.songs) { records, local ->
+        combine(services.downloads.records, services.deviceMusic.songs, recap) { records, local, recap ->
             val songs = mergeSongs(records, local)
             HomeUi(
                 loading = false,
                 songs = songs,
                 albums = songs.albumsOf(),
                 artists = songs.artistsOf(),
+                recap = recap,
                 active = records.count { it.isActive }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
+
+    /** The newest month with enough listening to look back on, or null when there is none yet. */
+    private fun buildRecap(): HomeRecap? {
+        val stats = services.listening
+        val month = stats.months().firstOrNull { stats.period(it).hasSomething } ?: return null
+        val period = stats.period(month)
+        return HomeRecap(
+            month = month,
+            totalSeconds = period.totalSeconds,
+            topArtist = period.artists.firstOrNull()?.name ?: period.topSong?.artist,
+            coverUrl = period.topSong?.coverUrl,
+            isNew = Prefs.recapMonth(context) != month
+        )
+    }
 
     fun play(songs: List<DownloadRecord>, index: Int) =
         services.player.playSongs(songs.map { it.toSong() }, index)
