@@ -19,6 +19,7 @@ import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
+import com.islet.android.local.DeviceMusic
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -30,7 +31,13 @@ import kotlin.math.min
  */
 class IslandController(private val context: Context) {
 
-    private data class TrackInfo(val title: String, val artist: String, val album: String, val durationMs: Long) {
+    private data class TrackInfo(
+        val title: String,
+        val artist: String,
+        val album: String,
+        val durationMs: Long,
+        val mediaId: String
+    ) {
         val key: String get() = "$artist|$title|$album"
     }
 
@@ -213,7 +220,8 @@ class IslandController(private val context: Context) {
         baseTime = ps?.lastPositionUpdateTime?.takeIf { it > 0 } ?: SystemClock.elapsedRealtime()
         speed = ps?.playbackSpeed ?: 1f
 
-        val info = TrackInfo(title, artist, album, duration)
+        val mediaId = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID).orEmpty()
+        val info = TrackInfo(title, artist, album, duration, mediaId)
         val changed = info.key != track?.key
         track = info
         if (changed) onNewTrack(info)
@@ -251,7 +259,13 @@ class IslandController(private val context: Context) {
 
         // Lyrics
         io.execute {
-            val lines = LyricsService.fetch(info.artist, info.title, info.album, info.durationMs)
+            // A song already on this phone may carry its own lyrics inside the file
+            val embedded = info.mediaId.takeIf { DeviceMusic.isLocalId(it) }
+                ?.let { DeviceMusic.uriFor(it) }
+                ?.let { uri -> runCatching { EmbeddedLyrics.read(context, uri) }.getOrNull() }
+                ?.let { LyricsService.fromText(it).synced }
+            val lines = embedded?.takeIf { it.isNotEmpty() }
+                ?: LyricsService.fetch(info.artist, info.title, info.album, info.durationMs)
             main.post {
                 if (track?.key == info.key) {
                     lyrics = lines

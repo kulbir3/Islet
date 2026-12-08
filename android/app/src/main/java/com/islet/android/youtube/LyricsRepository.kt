@@ -2,6 +2,7 @@ package com.islet.android.youtube
 
 import android.content.Context
 import com.google.gson.Gson
+import com.islet.android.EmbeddedLyrics
 import com.islet.android.LyricLine
 import com.islet.android.LyricsResult
 import com.islet.android.LyricsService
@@ -16,6 +17,7 @@ import java.security.MessageDigest
  * so they open instantly and work offline afterwards.
  */
 class LyricsRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val directory = File(context.filesDir, "lyrics")
     private val gson = Gson()
     private val memory = object : LinkedHashMap<String, LyricsResult>(16, 0.75f, true) {
@@ -29,6 +31,8 @@ class LyricsRepository(context: Context) {
     /**
      * @param key identifies the song (its video id), so a manual search can replace a bad match.
      * @param force skip what is saved and ask LRCLIB again.
+     * @param fileUri the song file, when it plays from the device. Lyrics already written into
+     * the file are used before anything is asked for online, the way PixelPlay does it.
      */
     suspend fun load(
         key: String,
@@ -36,13 +40,19 @@ class LyricsRepository(context: Context) {
         title: String,
         album: String,
         durationMs: Long,
-        force: Boolean = false
+        force: Boolean = false,
+        fileUri: String? = null
     ): LyricsResult = withContext(Dispatchers.IO) {
         if (!force) {
             synchronized(memory) { memory[key] }?.let { return@withContext it }
             readFromDisk(key)?.let {
                 synchronized(memory) { memory[key] = it }
                 return@withContext it
+            }
+            readEmbedded(fileUri)?.let { embedded ->
+                synchronized(memory) { memory[key] = embedded }
+                writeToDisk(key, embedded)
+                return@withContext embedded
             }
         }
         var result = LyricsService.fetchFull(artist, title, album, durationMs)
@@ -58,6 +68,14 @@ class LyricsRepository(context: Context) {
             writeToDisk(key, result)
         }
         result
+    }
+
+    /** Lyrics that the app which downloaded the song put inside the file itself. */
+    private fun readEmbedded(fileUri: String?): LyricsResult? {
+        if (fileUri.isNullOrBlank()) return null
+        return runCatching {
+            EmbeddedLyrics.read(appContext, fileUri)?.let { LyricsService.fromText(it) }
+        }.getOrNull()?.takeIf { !it.isEmpty }
     }
 
     private fun fileFor(key: String): File {

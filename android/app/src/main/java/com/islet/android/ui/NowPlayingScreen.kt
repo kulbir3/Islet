@@ -148,9 +148,12 @@ private fun NowPlayingContent(
             key = now.videoId,
             artist = override?.artist ?: now.artist,
             title = override?.title ?: now.title,
-            album = if (override == null) now.album.takeUnless { it == "YouTube Music" }.orEmpty() else "",
+            // "YouTube Music" and "On this phone" are the app's own placeholders, not albums
+            album = if (override == null) now.album.takeUnless { it == "YouTube Music" || it == "On this phone" }.orEmpty() else "",
             durationMs = duration.takeIf { it > 0 } ?: now.durationMs,
-            force = reload > 0 || override != null
+            force = reload > 0 || override != null,
+            // A downloaded or on-device song can carry its own lyrics in the file
+            fileUri = now.uri
         )
         value = if (result.isEmpty) LyricsUi.None else LyricsUi.Loaded(result.synced, result.plain)
     }

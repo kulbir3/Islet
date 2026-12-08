@@ -26,6 +26,8 @@ class PlayerConnection(private val context: Context) {
         val album: String,
         val durationMs: Long,
         val artworkUrl: String?,
+        /** Where the song is playing from, when it is a file on this device. */
+        val uri: String?,
         val isPlaying: Boolean,
         val shuffle: Boolean,
         val repeatMode: Int
@@ -160,6 +162,7 @@ class PlayerConnection(private val context: Context) {
                 album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
                 durationMs = item.mediaMetadata.durationMs ?: 0L,
                 artworkUrl = item.mediaMetadata.artworkUri?.toString(),
+                uri = item.localConfiguration?.uri?.toString(),
                 isPlaying = player.isPlaying,
                 shuffle = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode
