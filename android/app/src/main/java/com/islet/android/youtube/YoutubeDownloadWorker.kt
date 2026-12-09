@@ -79,6 +79,7 @@ class YoutubeDownloadWorker(
         val alreadySaved = existingEntries(resolver, collection, displayName, pending = false)
         if (alreadySaved.isNotEmpty()) {
             store.markDone(videoId, alreadySaved.first().toString(), skipped = true)
+            runCatching { services.localMusic.cacheCover(videoId) }
             return Result.success(Data.Builder().putBoolean(KEY_ALREADY_DOWNLOADED, true).build())
         }
         // Leftovers from an earlier run that was killed before it could clean up.
@@ -106,6 +107,7 @@ class YoutubeDownloadWorker(
                 null
             )
             store.markDone(videoId, itemUri.toString())
+            runCatching { services.localMusic.cacheCover(videoId) }
             Result.success()
         } catch (e: CancellationException) {
             discard(resolver, itemUri)

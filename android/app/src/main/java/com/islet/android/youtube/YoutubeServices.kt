@@ -12,6 +12,7 @@ class YoutubeServices private constructor(app: Context) {
     val store = YoutubeDownloadStore(app)
     val downloads = YoutubeDownloadManager(app, store)
     val playlists = PlaylistStore(app)
+    val localMusic = LocalMusicRepository(app, store, appScope, repository.httpClient)
     val lyrics = LyricsRepository(app)
     val player = PlayerConnection(app)
 

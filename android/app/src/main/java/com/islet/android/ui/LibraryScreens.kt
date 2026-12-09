@@ -59,113 +59,6 @@ import com.islet.android.youtube.toSong
 // region Library
 
 @Composable
-fun LibraryScreen(
-    onOpenPlaylist: (String) -> Unit,
-    onOpenDownloads: () -> Unit,
-    onAddToPlaylist: (YtSong) -> Unit,
-    vm: LibraryViewModel = viewModel()
-) {
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
-    val songs by vm.downloadedSongs.collectAsStateWithLifecycle()
-    val downloads by vm.downloads.collectAsStateWithLifecycle()
-    val active by vm.activeDownloads.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    var creating by remember { mutableStateOf(false) }
-
-    Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.16f), IsletColors.Midnight), endY = 800f))
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            ScreenTitle("Library", Modifier.weight(1f))
-            // The way to the Downloads page
-            CircleButton(onClick = onOpenDownloads, size = 48.dp) {
-                BadgedBox(badge = { if (active > 0) Badge { Text("$active") } }) {
-                    Icon(Icons.Rounded.Download, contentDescription = "Downloads")
-                }
-            }
-        }
-
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillChip("Playlists", selected = section == 0, onClick = { section = 0 })
-            PillChip("Songs", selected = section == 1, onClick = { section = 1 })
-        }
-
-        // The content sits in a big rounded panel, like in PixelPlay
-        Box(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)
-        ) {
-            if (section == 0) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
-                    item(key = "new") {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            AccentPill("New playlist", Icons.Rounded.Add) { creating = true }
-                        }
-                    }
-                    if (playlists.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                "Make a playlist, then add songs with the playlist button next to any song.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                            )
-                        }
-                    } else {
-                        items(playlists, key = { "p_" + it.id }) { playlist ->
-                            PlaylistRow(playlist, onClick = { onOpenPlaylist(playlist.id) })
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
-                    if (songs.isNotEmpty()) {
-                        item(key = "actions") {
-                            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AccentPill("Play all", Icons.Rounded.PlayArrow) { vm.playDownloaded(songs, 0) }
-                                SoftPill("Shuffle", Icons.Rounded.Shuffle) { vm.playDownloaded(songs.shuffled(), 0) }
-                            }
-                        }
-                    }
-                    if (songs.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                "Songs you download show up here and play without internet.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                            )
-                        }
-                    } else {
-                        itemsIndexed(songs, key = { _, record -> "s_" + record.videoId }) { index, record ->
-                            SongRow(
-                                song = record.toSong(),
-                                record = downloads[record.videoId],
-                                onClick = { vm.playDownloaded(songs, index) },
-                                onDownload = {},
-                                onAddToPlaylist = { onAddToPlaylist(record.toSong()) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (creating) {
-        NameDialog(
-            title = "New playlist",
-            initial = "",
-            confirmLabel = "Create",
-            onConfirm = {
-                vm.createPlaylist(it)
-                creating = false
-            },
-            onDismiss = { creating = false }
-        )
-    }
-}
-
-@Composable
 internal fun AccentPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
         Modifier.clip(CircleShape).background(IsletColors.Accent).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
@@ -190,7 +83,7 @@ internal fun SoftPill(label: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 @Composable
-private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+internal fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),

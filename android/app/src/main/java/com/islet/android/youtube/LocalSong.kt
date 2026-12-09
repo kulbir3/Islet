@@ -1,0 +1,119 @@
+package com.islet.android.youtube
+
+import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * A song that is saved on this device. It is read from the phone's own music storage (MediaStore),
+ * and joined with the download list for the cover and the YouTube id.
+ */
+data class LocalSong(
+    /** The id the player uses: the YouTube video id when known, otherwise the file's address. */
+    val key: String,
+    /** content:// address of the audio file. Playing this needs no internet. */
+    val uri: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val addedAtMs: Long,
+    val videoId: String?,
+    /** A saved cover file path, or an https address when there is no saved file. Null when unknown. */
+    val artwork: String?
+) {
+    val artistLabel: String get() = artist.ifBlank { UNKNOWN_ARTIST }
+    val albumLabel: String get() = album.ifBlank { UNKNOWN_ALBUM }
+
+    companion object {
+        const val UNKNOWN_ARTIST = "Unknown artist"
+        const val UNKNOWN_ALBUM = "Unknown album"
+    }
+}
+
+/** The ways the song list can be ordered. */
+enum class SongSort(val label: String) {
+    ADDED_NEWEST("Date added: newest first"),
+    ADDED_OLDEST("Date added: oldest first"),
+    TITLE_AZ("Title: A to Z"),
+    TITLE_ZA("Title: Z to A"),
+    ARTIST_AZ("Artist: A to Z"),
+    ARTIST_ZA("Artist: Z to A"),
+    DURATION_SHORT("Duration: shortest first"),
+    DURATION_LONG("Duration: longest first")
+}
+
+data class LocalAlbum(val name: String, val artist: String, val songs: List<LocalSong>) {
+    val artwork: String? get() = songs.firstNotNullOfOrNull { it.artwork }
+}
+
+data class LocalArtist(val name: String, val songs: List<LocalSong>) {
+    val artwork: String? get() = songs.firstNotNullOfOrNull { it.artwork }
+}
+
+object LocalSongs {
+    private val byText = Comparator<String> { a, b -> a.compareTo(b, ignoreCase = true) }
+
+    /** Orders [songs]. Songs that tie are put newest first, so the result never jumps around. */
+    fun sort(songs: List<LocalSong>, sort: SongSort): List<LocalSong> {
+        val newestFirst = compareByDescending<LocalSong> { it.addedAtMs }
+        val order: Comparator<LocalSong> = when (sort) {
+            SongSort.ADDED_NEWEST -> newestFirst
+            SongSort.ADDED_OLDEST -> compareBy<LocalSong> { it.addedAtMs }
+            SongSort.TITLE_AZ -> compareBy(byText) { it.title }
+            SongSort.TITLE_ZA -> compareByDescending(byText) { it.title }
+            SongSort.ARTIST_AZ -> compareBy(byText) { it.artistLabel }
+            SongSort.ARTIST_ZA -> compareByDescending(byText) { it.artistLabel }
+            SongSort.DURATION_SHORT -> compareBy<LocalSong> { it.durationMs }
+            SongSort.DURATION_LONG -> compareByDescending<LocalSong> { it.durationMs }
+        }
+        return songs.sortedWith(order.then(newestFirst))
+    }
+
+    /**
+     * Drops repeats: the same file, the same YouTube song, or the same title and artist with
+     * (nearly) the same length. The newest copy is the one kept.
+     */
+    fun dedupe(songs: List<LocalSong>): List<LocalSong> {
+        val seenUris = HashSet<String>()
+        val seenVideos = HashSet<String>()
+        val lengthsByName = HashMap<String, MutableList<Long>>()
+        val kept = ArrayList<LocalSong>()
+        for (song in songs.sortedByDescending { it.addedAtMs }) {
+            if (!seenUris.add(song.uri)) continue
+            if (song.videoId != null && !seenVideos.add(song.videoId)) continue
+            val name = normalize(song.artist) + "|" + normalize(song.title)
+            val lengths = lengthsByName.getOrPut(name) { mutableListOf() }
+            // Lengths within two seconds count as the same recording; an unknown length matches anything
+            val repeat = lengths.any { it == 0L || song.durationMs == 0L || abs(it - song.durationMs) <= 2000 }
+            if (repeat) continue
+            lengths += song.durationMs
+            kept += song
+        }
+        return kept
+    }
+
+    fun albums(songs: List<LocalSong>): List<LocalAlbum> =
+        songs.groupBy { normalize(it.albumLabel) }
+            .values
+            .map { group ->
+                val artists = group.map { normalize(it.artistLabel) }.distinct()
+                LocalAlbum(
+                    name = group.first().albumLabel,
+                    artist = if (artists.size == 1) group.first().artistLabel else "Various artists",
+                    songs = group
+                )
+            }
+            .sortedWith(compareBy(byText) { it.name })
+
+    fun artists(songs: List<LocalSong>): List<LocalArtist> =
+        songs.groupBy { normalize(it.artistLabel) }
+            .values
+            .map { group -> LocalArtist(group.first().artistLabel, group) }
+            .sortedWith(compareBy(byText) { it.name })
+
+    /** Lower case, with only letters and digits left, so "Song (Live)!" and "song live" match. */
+    internal fun normalize(text: String): String =
+        buildString {
+            for (ch in text.lowercase(Locale.ROOT)) if (Character.isLetterOrDigit(ch)) append(ch)
+        }
+}

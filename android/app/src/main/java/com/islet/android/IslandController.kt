@@ -195,7 +195,7 @@ class IslandController(private val context: Context) {
         val md = c?.metadata
         val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: md?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-        if (c == null || md == null || title.isNullOrBlank() || !Prefs.enabled(context)) {
+        if (c == null || md == null || title.isNullOrBlank() || !IslandSupport.shouldShow(context)) {
             clear()
             return
         }
@@ -330,7 +330,7 @@ class IslandController(private val context: Context) {
 
     private fun ensureAttached(): Boolean {
         if (attached) return true
-        if (!Prefs.enabled(context) || !Settings.canDrawOverlays(context)) return false
+        if (!IslandSupport.shouldShow(context) || !Settings.canDrawOverlays(context)) return false
 
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or

@@ -76,15 +76,21 @@ jobs:
           echo "ISLET_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "ISLET_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
+      # Sorting, duplicates, island detection and layout sizes. Once is enough, so only the debug job runs them.
+      - name: Run Unit Tests
+        if: matrix.variant == 'debug'
+        shell: bash
+        run: ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee build.log
+
       - name: Build ${{ matrix.variant }} APK
         shell: bash
-        run: ./gradlew --no-daemon assemble${{ matrix.variant == 'release' && 'Release' || 'Debug' }} 2>&1 | tee build.log
+        run: ./gradlew --no-daemon assemble${{ matrix.variant == 'release' && 'Release' || 'Debug' }} 2>&1 | tee -a build.log
 
       # Repeats the main error lines as annotations, so they can be read without opening the log
       - name: Report Build Errors
         if: failure()
         run: |
-          grep -E "^e: |error:|What went wrong|Execution failed|Could not |not found|FAILED" build.log | head -25 | while IFS= read -r line; do
+          grep -E "^e: |error:|What went wrong|Execution failed|Could not |not found|FAILED|AssertionError|tests completed" build.log | head -25 | while IFS= read -r line; do
             echo "::error::${line:0:400}"
           done
 

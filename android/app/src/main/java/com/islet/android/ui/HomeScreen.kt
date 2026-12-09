@@ -1,18 +1,16 @@
 package com.islet.android.ui
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,302 +24,331 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PriorityHigh
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.islet.android.IslandTheme
-import com.islet.android.Permissions
-import com.islet.android.Prefs
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.islet.android.R
-import com.islet.android.youtube.PlayerConnection
+import com.islet.android.youtube.LocalAlbum
+import com.islet.android.youtube.LocalArtist
+import com.islet.android.youtube.LocalMusicRepository
+import com.islet.android.youtube.LocalSong
+import com.islet.android.youtube.SongSort
 import com.islet.android.youtube.YoutubeServices
+import com.islet.android.youtube.YtSong
 
-/** Home: a live preview of the island, its theme, and the two permissions it needs. */
+private const val RECENT_ROWS = 3
+private const val RECENT_LIMIT = 18
+private const val SONG_PREVIEW = 30
+
+/**
+ * Home: the songs saved on this phone. Recently Added, Albums and Artists scroll sideways, and the
+ * songs follow below. It reads from the phone's storage, so it works with no internet.
+ */
 @Composable
-fun HomeScreen(onOpenDownloads: () -> Unit, onOpenSearch: () -> Unit) {
+fun HomeScreen(
+    onOpenSearch: () -> Unit,
+    onOpenLibrary: (section: Int, sort: SongSort?) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit,
+    vm: LibraryViewModel = viewModel()
+) {
     val context = LocalContext.current
-    val services = remember { YoutubeServices.get(context) }
-    val now by services.player.now.collectAsStateWithLifecycle()
-
-    var theme by remember { mutableStateOf(Prefs.theme(context)) }
-    var enabled by remember { mutableStateOf(Prefs.enabled(context)) }
-    var overlayOk by remember { mutableStateOf(Permissions.overlayGranted(context)) }
-    var listenerOk by remember { mutableStateOf(Permissions.listenerEnabled(context)) }
-
-    // Coming back from the system settings: look at the permissions again and wake the island
-    LifecycleResumeEffect(Unit) {
-        overlayOk = Permissions.overlayGranted(context)
-        listenerOk = Permissions.listenerEnabled(context)
-        Prefs.poke(context)
-        onPauseOrDispose { }
-    }
+    val player = remember(context) { YoutubeServices.get(context).player }
+    val state by vm.local.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
+    val byTitle by vm.byTitle.collectAsStateWithLifecycle()
+    val albums by vm.albums.collectAsStateWithLifecycle()
+    val artists by vm.artists.collectAsStateWithLifecycle()
+    val now by player.now.collectAsStateWithLifecycle()
+    val nowKey = now?.videoId
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 900f)),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp)
     ) {
         item(key = "title") {
-            Row(verticalAlignment = Alignment.Top) {
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painterResource(R.drawable.islet_logo),
                     contentDescription = "Islet",
-                    modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
+                    modifier = Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
                 )
                 Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
+                Column {
                     ScreenTitle("Islet")
                     Text(
-                        "A Dynamic Island for your music",
-                        style = MaterialTheme.typography.bodyLarge,
+                        "Your music, ready offline",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-                CircleButton(onClick = onOpenDownloads, size = 48.dp) {
-                    Icon(Icons.Rounded.Download, contentDescription = "Downloads")
                 }
             }
         }
 
-        item(key = "preview") {
-            IslandPreview(now = now, theme = theme, player = services.player)
-        }
-
-        item(key = "themes") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Island theme", style = MaterialTheme.typography.titleMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(IslandTheme.entries.toList()) { option ->
-                        PillChip(option.label, selected = option == theme, onClick = {
-                            theme = option
-                            Prefs.setTheme(context, option)
-                        })
+        when (val current = state) {
+            LocalMusicRepository.State.Loading -> item(key = "loading") { HomeSkeleton() }
+            is LocalMusicRepository.State.Failed -> item(key = "failed") {
+                Column(Modifier.fillMaxWidth().height(360.dp)) { ErrorBlock(current.message) { vm.refreshLocal() } }
+            }
+            is LocalMusicRepository.State.Ready -> {
+                if (current.songs.isEmpty()) {
+                    item(key = "empty") {
+                        Column(Modifier.fillMaxWidth().height(420.dp)) {
+                            EmptySongs(onOpenSearch)
+                            // Not a button: where the island is switched on
+                        }
                     }
-                }
-            }
-        }
+                    item(key = "hint") {
+                        Text(
+                            "To set up the island, open Library and tap the gear in the top right corner.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)
+                        )
+                    }
+                } else {
+                    // Recently Added
+                    item(key = "h_recent") {
+                        SectionTitle("Recently Added", onShuffle = { vm.playLocal(recent.shuffled(), 0) }) {
+                            onOpenLibrary(LibrarySection.SONGS, SongSort.ADDED_NEWEST)
+                        }
+                    }
+                    item(key = "recent") {
+                        RecentGrid(
+                            songs = recent.take(RECENT_LIMIT),
+                            nowKey = nowKey,
+                            onPlay = { index -> vm.playLocal(recent, index) },
+                            onAddToPlaylist = onAddToPlaylist
+                        )
+                    }
 
-        item(key = "setup_title") {
-            Text("Set up", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        }
-        item(key = "overlay") {
-            SetupCard(
-                title = "Display over other apps",
-                body = "Lets Islet draw the island on top of other apps.",
-                done = overlayOk,
-                action = "Allow"
-            ) {
-                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-            }
-        }
-        item(key = "listener") {
-            SetupCard(
-                title = "Notification access",
-                body = "Lets Islet see what is playing in any music app. It does not read your messages.",
-                done = listenerOk,
-                action = "Allow"
-            ) {
-                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        }
-        if (!listenerOk) {
-            item(key = "restricted") {
-                Text(
-                    "If the switch is greyed out (Android 13 and newer, app installed from a file): open this app's info page, " +
-                        "tap the three dots at the top, and choose \"Allow restricted settings\". Then try again.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-        }
-        item(key = "switch") {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Show the island", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (enabled) "On while music plays" else "Off",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = {
-                        enabled = it
-                        Prefs.setEnabled(context, it)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = IsletColors.OnAccent,
-                        checkedTrackColor = IsletColors.Accent
-                    )
-                )
-            }
-        }
+                    // Albums
+                    item(key = "h_albums") { SectionTitle("Albums") { onOpenLibrary(LibrarySection.ALBUMS, null) } }
+                    item(key = "albums") { AlbumRow(albums, onOpenAlbum) }
 
-        item(key = "youtube") {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card)
-                    .clickable(onClick = onOpenSearch).padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("YouTube Music", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Search, play and download songs. The island shows them too.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    // Artists
+                    item(key = "h_artists") { SectionTitle("Artists") { onOpenLibrary(LibrarySection.ARTISTS, null) } }
+                    item(key = "artists") { ArtistRow(artists, onOpenArtist) }
+
+                    // Songs
+                    item(key = "h_songs") { SectionTitle("Songs") { onOpenLibrary(LibrarySection.SONGS, SongSort.TITLE_AZ) } }
+                    val preview = byTitle.take(SONG_PREVIEW)
+                    items(preview, key = { "s_" + it.key }) { song ->
+                        LocalSongRow(
+                            song = song,
+                            isCurrent = song.key == nowKey,
+                            onClick = { vm.playLocal(byTitle, byTitle.indexOf(song)) },
+                            onAddToPlaylist = onAddToPlaylist
+                        )
+                    }
+                    if (byTitle.size > SONG_PREVIEW) {
+                        item(key = "all") {
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                SoftPill("Show all ${byTitle.size} songs", Icons.AutoMirrored.Rounded.ArrowForward) {
+                                    onOpenLibrary(LibrarySection.SONGS, SongSort.TITLE_AZ)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** A heading with an arrow that opens the whole list, and optionally a shuffle button. */
 @Composable
-private fun SetupCard(title: String, body: String, done: Boolean, action: String, onClick: () -> Unit) {
+private fun SectionTitle(title: String, onShuffle: (() -> Unit)? = null, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 28.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (done) IsletColors.Green.copy(alpha = 0.2f) else IsletColors.Accent.copy(alpha = 0.2f)),
-            contentAlignment = Alignment.Center
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        if (onShuffle != null) {
+            CircleButton(onClick = onShuffle, size = 44.dp, container = IsletColors.Accent) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle recently added", tint = IsletColors.OnAccent)
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        CircleButton(onClick = onOpen, size = 44.dp, container = androidx.compose.ui.graphics.Color.Transparent) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Open $title")
+        }
+    }
+}
+
+/** Songs in columns of three that scroll sideways, with the next column peeking in from the right. */
+@Composable
+private fun RecentGrid(
+    songs: List<LocalSong>,
+    nowKey: String?,
+    onPlay: (Int) -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit
+) {
+    val columns = songs.chunked(RECENT_ROWS)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columnWidth = recentColumnWidth(maxWidth)
+        val listState = rememberLazyListState()
+        LazyRow(
+            state = listState,
+            flingBehavior = rememberSnapFlingBehavior(listState),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                if (done) Icons.Rounded.Check else Icons.Rounded.PriorityHigh,
-                contentDescription = if (done) "Done" else "Needs attention",
-                tint = if (done) IsletColors.Green else IsletColors.Accent
-            )
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (!done) {
-            Box(
-                Modifier.clip(CircleShape).background(IsletColors.Accent).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)
-            ) {
-                Text(action, color = IsletColors.OnAccent, style = MaterialTheme.typography.labelLarge)
+            itemsIndexed(columns) { columnIndex, chunk ->
+                Column(Modifier.width(columnWidth)) {
+                    chunk.forEachIndexed { row, song ->
+                        val index = columnIndex * RECENT_ROWS + row
+                        RecentItem(
+                            number = index + 1,
+                            song = song,
+                            isCurrent = song.key == nowKey,
+                            onClick = { onPlay(index) },
+                            onAddToPlaylist = onAddToPlaylist
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/**
- * The island as it looks in the chosen theme, on a colourful stage so the glass shows. Tap it to
- * open it, like the real one. Shows what is playing, or a hint when nothing is.
- */
+/** On a phone a column takes most of the width, so the next one peeks in. On a tablet it stays a fixed size. */
+internal fun recentColumnWidth(available: Dp): Dp = if (available < 600.dp) available * 0.86f else 380.dp
+
+/** The size of an album or artist card for the width the screen has. */
+internal fun cardSize(available: Dp): Dp = (available * 0.38f).coerceIn(124.dp, 180.dp)
+
 @Composable
-private fun IslandPreview(now: PlayerConnection.Now?, theme: IslandTheme, player: PlayerConnection) {
-    var open by remember { mutableStateOf(false) }
-    val tint = rememberCoverColor(now?.artworkUrl)
-    val cover = tint ?: Color(140, 140, 150)
-
-    val spec = spring<androidx.compose.ui.unit.Dp>(dampingRatio = 0.72f, stiffness = 380f)
-    val width by animateDpAsState(if (open) 320.dp else 150.dp, spec, label = "width")
-    val height by animateDpAsState(if (open) 168.dp else 38.dp, spec, label = "height")
-    val radius by animateDpAsState(if (open) 30.dp else 19.dp, spec, label = "radius")
-
-    val fill: Brush = when (theme) {
-        IslandTheme.MIDNIGHT -> SolidColor(Color.Black)
-        IslandTheme.GRAPHITE -> SolidColor(Color(0xFF1C1C1E))
-        IslandTheme.ALBUM_TINT -> SolidColor(lerp(Color(14, 14, 18), cover, 0.32f))
-        IslandTheme.GLASS -> glassBrush(cover)
-    }
-    val shape = RoundedCornerShape(radius)
-
-    Box(
-        Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(32.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF3A1C71), Color(0xFFD76D77), Color(0xFFFFAF7B))))
-            .clickable { open = !open },
-        contentAlignment = Alignment.TopCenter
+private fun RecentItem(
+    number: Int,
+    song: LocalSong,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onAddToPlaylist: (YtSong) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.padding(top = 14.dp).width(width).height(height).clip(shape).background(fill)
-                .then(if (theme == IslandTheme.GLASS) Modifier.border(1.dp, GlassRim, shape) else Modifier)
-        ) {
-            if (!open) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Cover(now?.artworkUrl, 22, RoundedCornerShape(6.dp))
-                    Spacer(Modifier.weight(1f))
-                    PlayingBars(playing = now?.isPlaying == true, color = if (tint != null) tint else Color.White)
-                }
-            } else {
-                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Cover(now?.artworkUrl, 52, RoundedCornerShape(12.dp))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(
-                                now?.title ?: "Nothing playing",
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                now?.artist ?: "Play a song and it shows up here",
-                                color = Color.White.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                    if (now != null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White,
-                                modifier = Modifier.size(32.dp).clip(CircleShape).clickable { player.previous() })
-                            Icon(if (now.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = "Play or pause", tint = Color.White,
-                                modifier = Modifier.size(44.dp).clip(CircleShape).clickable { player.togglePlayPause() })
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White,
-                                modifier = Modifier.size(32.dp).clip(CircleShape).clickable { player.next() })
-                        }
-                    }
+        Cover(coverModel(song.artwork), 72, RoundedCornerShape(18.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                "$number. ${song.title}",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (isCurrent) IsletColors.Accent else IsletColors.Text
+            )
+            Text(
+                listOfNotNull(formatDuration(song.durationMs), song.artistLabel).joinToString(" • "),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        SongMenu(song, onAddToPlaylist, size = 36)
+    }
+}
+
+@Composable
+private fun AlbumRow(albums: List<LocalAlbum>, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val size = cardSize(maxWidth)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(albums, key = { "al_" + it.name }) { album ->
+                Column(Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(album.name) }) {
+                    Cover(coverModel(album.artwork), size.value.toInt(), RoundedCornerShape(24.dp))
+                    Text(
+                        album.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Text(
+                        album.artist,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
-        Text(
-            "Tap the island",
-            color = Color.White.copy(alpha = 0.75f),
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
-        )
+    }
+}
+
+@Composable
+private fun ArtistRow(artists: List<LocalArtist>, onOpen: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val size = cardSize(maxWidth)
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(artists, key = { "ar_" + it.name }) { artist ->
+                Column(
+                    Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(artist.name) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Cover(coverModel(artist.artwork), size.value.toInt(), CircleShape)
+                    Text(
+                        artist.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Text(
+                        "${artist.songs.size} ${if (artist.songs.size == 1) "song" else "songs"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Grey blocks where the songs will be, while they load. */
+@Composable
+private fun HomeSkeleton() {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val pulse by transition.animateFloat(0.35f, 0.75f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(3) {
+            Row(Modifier.alpha(pulse), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)).background(IsletColors.CardHigh))
+                Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.width(180.dp).height(14.dp).clip(CircleShape).background(IsletColors.CardHigh))
+                    Spacer(Modifier.width(110.dp).height(10.dp).clip(CircleShape).background(IsletColors.CardHigh))
+                }
+            }
+        }
     }
 }

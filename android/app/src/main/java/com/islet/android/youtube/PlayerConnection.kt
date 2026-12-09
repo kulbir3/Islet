@@ -72,6 +72,34 @@ class PlayerConnection(private val context: Context) {
         }
     }
 
+    /**
+     * Plays saved songs from their files on the phone. Needs no internet, so it works offline.
+     * Must be called on the main thread.
+     */
+    fun playLocal(songs: List<LocalSong>, index: Int) {
+        if (songs.isEmpty()) return
+        val items = songs.map { song ->
+            MediaItem.Builder()
+                .setMediaId(song.key)
+                .setUri(Uri.parse(song.uri))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(song.title)
+                        .setArtist(song.artist)
+                        .setAlbumTitle(song.album.ifBlank { "YouTube Music" })
+                        .setArtworkUri(song.artwork?.let { art -> if (art.startsWith("http")) Uri.parse(art) else Uri.fromFile(java.io.File(art)) })
+                        .setDurationMs(song.durationMs.takeIf { it > 0 })
+                        .build()
+                )
+                .build()
+        }
+        withController { c ->
+            c.setMediaItems(items, index.coerceIn(0, items.lastIndex), 0L)
+            c.prepare()
+            c.play()
+        }
+    }
+
     /** Plays a finished download from the file saved on the device. */
     fun playFile(record: DownloadRecord) {
         val fileUri = record.fileUri ?: return

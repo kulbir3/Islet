@@ -1,0 +1,263 @@
+package com.islet.android.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.islet.android.IslandMode
+import com.islet.android.IslandSupport
+import com.islet.android.IslandTheme
+import com.islet.android.Permissions
+import com.islet.android.Prefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Everything you can set: the island, and the permissions it needs. Opened from the gear in the Library. */
+@Composable
+fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
+    val context = LocalContext.current
+
+    var enabled by remember { mutableStateOf(Prefs.enabled(context)) }
+    var mode by remember { mutableStateOf(Prefs.mode(context)) }
+    var theme by remember { mutableStateOf(Prefs.theme(context)) }
+    var overlayOk by remember { mutableStateOf(Permissions.overlayGranted(context)) }
+    var listenerOk by remember { mutableStateOf(Permissions.listenerEnabled(context)) }
+
+    val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+    var audioOk by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) }
+    val audioRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        audioOk = granted
+        vm.refreshLocal()
+    }
+
+    var detection by remember { mutableStateOf<IslandSupport.Detection?>(null) }
+    LaunchedEffect(Unit) { detection = withContext(Dispatchers.IO) { IslandSupport.detect() } }
+
+    // Coming back from the system settings: look at the permissions again and wake the island
+    LifecycleResumeEffect(Unit) {
+        overlayOk = Permissions.overlayGranted(context)
+        listenerOk = Permissions.listenerEnabled(context)
+        audioOk = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
+        Prefs.poke(context)
+        onPauseOrDispose { }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 800f)),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item(key = "title") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleButton(onClick = onBack, size = 44.dp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.size(14.dp))
+                ScreenTitle("Settings")
+            }
+        }
+
+        // The island
+        item(key = "h_island") { Heading("Island") }
+        item(key = "switch") {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Show the island", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (enabled) "At the top of the screen while music plays" else "Off",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = {
+                        enabled = it
+                        Prefs.setEnabled(context, it)
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = IsletColors.OnAccent, checkedTrackColor = IsletColors.Accent)
+                )
+            }
+        }
+        if (enabled) {
+            item(key = "mode") {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("When to show it", style = MaterialTheme.typography.titleMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(IslandMode.entries.toList()) { option ->
+                            PillChip(option.label, selected = option == mode, onClick = {
+                                mode = option
+                                Prefs.setMode(context, option)
+                            })
+                        }
+                    }
+                    Text(
+                        when {
+                            mode == IslandMode.ALWAYS -> "Islet's island shows on this phone even if it has its own."
+                            detection == null -> "Checking this phone…"
+                            else -> detection?.explanation.orEmpty()
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        item(key = "themes") {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Island theme", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(IslandTheme.entries.toList()) { option ->
+                        PillChip(option.label, selected = option == theme, onClick = {
+                            theme = option
+                            Prefs.setTheme(context, option)
+                        })
+                    }
+                }
+                Text(
+                    "The same four looks as Islet on the PC. The change shows the next time the island appears.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // What it needs
+        item(key = "h_permissions") { Heading("Permissions") }
+        item(key = "overlay") {
+            SetupCard(
+                title = "Display over other apps",
+                body = "Lets Islet draw the island on top of other apps.",
+                done = overlayOk,
+                action = "Allow"
+            ) {
+                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+            }
+        }
+        item(key = "listener") {
+            SetupCard(
+                title = "Notification access",
+                body = "Lets Islet see what is playing in any music app. It does not read your messages.",
+                done = listenerOk,
+                action = "Allow"
+            ) {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
+        if (!listenerOk) {
+            item(key = "restricted") {
+                Text(
+                    "If the switch is greyed out (Android 13 and newer, app installed from a file): open this app's info page, " +
+                        "tap the three dots at the top, and choose \"Allow restricted settings\". Then try again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        }
+        item(key = "audio") {
+            SetupCard(
+                title = "Music files",
+                body = "Optional. Lets Islet find songs in Music/Islet that were saved before, for example by an earlier install.",
+                done = audioOk,
+                action = "Allow"
+            ) { audioRequest.launch(audioPermission) }
+        }
+
+        item(key = "h_about") { Heading("About") }
+        item(key = "about") {
+            val version = remember {
+                runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp)) {
+                Text("Islet for Android", style = MaterialTheme.typography.titleMedium)
+                Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+}
+
+@Composable
+private fun SetupCard(title: String, body: String, done: Boolean, action: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (done) IsletColors.Green.copy(alpha = 0.2f) else IsletColors.Accent.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (done) Icons.Rounded.Check else Icons.Rounded.PriorityHigh,
+                contentDescription = if (done) "Done" else "Needs attention",
+                tint = if (done) IsletColors.Green else IsletColors.Accent
+            )
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!done) {
+            Box(Modifier.clip(CircleShape).background(IsletColors.Accent).clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Text(action, color = IsletColors.OnAccent, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}

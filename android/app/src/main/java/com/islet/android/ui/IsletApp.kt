@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.islet.android.R
@@ -57,9 +58,13 @@ fun IsletApp() {
     // null, "downloads", or "playlist:<id>"
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
     var showPlayer by rememberSaveable { mutableStateOf(false) }
+    // Which chip the Library shows: Songs, Playlists, Albums or Artists
+    var librarySection by rememberSaveable { mutableIntStateOf(LibrarySection.SONGS) }
     var songToAdd by remember { mutableStateOf<YtSong?>(null) }
 
     val playlists by library.playlists.collectAsStateWithLifecycle()
+    val albums by library.albums.collectAsStateWithLifecycle()
+    val artists by library.artists.collectAsStateWithLifecycle()
     val activeCount by library.activeDownloads.collectAsStateWithLifecycle()
     val now by services.player.now.collectAsStateWithLifecycle()
     val tint = rememberCoverColor(now?.artworkUrl)
@@ -75,6 +80,12 @@ fun IsletApp() {
         ) {
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    // Back from another app or the system settings: songs may have been added or removed meanwhile
+    LifecycleResumeEffect(Unit) {
+        library.refreshLocal()
+        onPauseOrDispose { }
     }
 
     BackHandler(enabled = overlay != null && !showPlayer) { overlay = null }
@@ -118,18 +129,59 @@ fun IsletApp() {
                         onBack = { overlay = null },
                         onAddToPlaylist = { songToAdd = it }
                     )
+                    current == "settings" -> SettingsScreen(onBack = { overlay = null })
                     current != null && current.startsWith("playlist:") -> PlaylistScreen(
                         id = current.removePrefix("playlist:"),
                         onBack = { overlay = null },
                         onMessage = showMessage,
                         onAddToPlaylist = { songToAdd = it }
                     )
-                    tab == 0 -> HomeScreen(onOpenDownloads = { overlay = "downloads" }, onOpenSearch = { tab = 1 })
+                    current != null && current.startsWith("album:") -> {
+                        val name = current.removePrefix("album:")
+                        val album = albums.firstOrNull { it.name == name }
+                        CollectionScreen(
+                            title = name,
+                            subtitle = album?.let { "${it.artist} · ${it.songs.size} songs" }.orEmpty(),
+                            songs = album?.songs.orEmpty(),
+                            onBack = { overlay = null },
+                            onAddToPlaylist = { songToAdd = it }
+                        )
+                    }
+                    current != null && current.startsWith("artist:") -> {
+                        val name = current.removePrefix("artist:")
+                        val artist = artists.firstOrNull { it.name == name }
+                        CollectionScreen(
+                            title = name,
+                            subtitle = artist?.let { "${it.songs.size} songs" }.orEmpty(),
+                            songs = artist?.songs.orEmpty(),
+                            onBack = { overlay = null },
+                            onAddToPlaylist = { songToAdd = it }
+                        )
+                    }
+                    tab == 0 -> HomeScreen(
+                        onOpenSearch = { tab = 1 },
+                        onOpenLibrary = { section, sort ->
+                            sort?.let(library::setSort)
+                            librarySection = section
+                            tab = 2
+                            overlay = null
+                        },
+                        onOpenAlbum = { overlay = "album:$it" },
+                        onOpenArtist = { overlay = "artist:$it" },
+                        onAddToPlaylist = { songToAdd = it }
+                    )
                     tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
                     else -> LibraryScreen(
+                        section = librarySection,
+                        onSectionChange = { librarySection = it },
                         onOpenPlaylist = { overlay = "playlist:$it" },
                         onOpenDownloads = { overlay = "downloads" },
-                        onAddToPlaylist = { songToAdd = it }
+                        onOpenSettings = { overlay = "settings" },
+                        onOpenAlbum = { overlay = "album:$it" },
+                        onOpenArtist = { overlay = "artist:$it" },
+                        onOpenSearch = { tab = 1 },
+                        onAddToPlaylist = { songToAdd = it },
+                        onMessage = showMessage
                     )
                 }
             }

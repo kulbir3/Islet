@@ -474,9 +474,11 @@ private fun formatSpeed(bytesPerSec: Long): String =
 
 // region Shared bits
 
+/** A cover. [model] is an https address, a File, or null for the placeholder. */
 @Composable
-internal fun Cover(url: String?, sizeDp: Int, shape: Shape = RoundedCornerShape(12.dp)) {
-    if (url.isNullOrBlank()) {
+internal fun Cover(model: Any?, sizeDp: Int, shape: Shape = RoundedCornerShape(12.dp)) {
+    val empty = model == null || (model is String && model.isBlank())
+    if (empty) {
         Box(
             Modifier.size(sizeDp.dp).clip(shape).background(IsletColors.CardHigh),
             contentAlignment = Alignment.Center
@@ -485,13 +487,16 @@ internal fun Cover(url: String?, sizeDp: Int, shape: Shape = RoundedCornerShape(
         }
     } else {
         AsyncImage(
-            model = url,
+            model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(sizeDp.dp).clip(shape)
         )
     }
 }
+
+/** A saved song's cover: a file on the phone if there is one, otherwise its address. */
+internal fun coverModel(artwork: String?): Any? = artwork?.let { if (it.startsWith("/")) java.io.File(it) else it }
 
 @Composable
 internal fun Centered(text: String) {

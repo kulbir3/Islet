@@ -7,10 +7,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.islet.android.Prefs
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.DownloadSummary
+import com.islet.android.youtube.LocalAlbum
+import com.islet.android.youtube.LocalArtist
+import com.islet.android.youtube.LocalMusicRepository
+import com.islet.android.youtube.LocalSong
+import com.islet.android.youtube.LocalSongs
 import com.islet.android.youtube.Playlist
+import com.islet.android.youtube.SongSort
 import com.islet.android.youtube.toSong
 import com.islet.android.youtube.YoutubeIds
 import com.islet.android.youtube.YoutubeServices
@@ -172,15 +179,38 @@ class DownloadsViewModel(private val app: Application) : AndroidViewModel(app) {
     }.getOrDefault(false)
 }
 
-class LibraryViewModel(app: Application) : AndroidViewModel(app) {
+class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val services = YoutubeServices.get(app)
 
     val playlists: StateFlow<List<Playlist>> = services.playlists.playlists
 
-    /** Songs saved on the device, newest first. */
-    val downloadedSongs: StateFlow<List<DownloadRecord>> = services.downloads.records
-        .map { list -> list.filter { it.state == DownloadState.DONE } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Loading, the songs saved on this phone, or an error. */
+    val local: StateFlow<LocalMusicRepository.State> = services.localMusic.state
+
+    val sort = MutableStateFlow(Prefs.sort(app))
+
+    /** Every saved song in the order chosen in the Library. */
+    val songs: StateFlow<List<LocalSong>> = combine(local, sort) { state, order ->
+        if (state is LocalMusicRepository.State.Ready) LocalSongs.sort(state.songs, order) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The newest saved songs first, for Home. */
+    val recent: StateFlow<List<LocalSong>> = local.map { state ->
+        if (state is LocalMusicRepository.State.Ready) LocalSongs.sort(state.songs, SongSort.ADDED_NEWEST) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** All saved songs by title, for the song list on Home. */
+    val byTitle: StateFlow<List<LocalSong>> = local.map { state ->
+        if (state is LocalMusicRepository.State.Ready) LocalSongs.sort(state.songs, SongSort.TITLE_AZ) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val albums: StateFlow<List<LocalAlbum>> = local.map { state ->
+        if (state is LocalMusicRepository.State.Ready) LocalSongs.albums(state.songs) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val artists: StateFlow<List<LocalArtist>> = local.map { state ->
+        if (state is LocalMusicRepository.State.Ready) LocalSongs.artists(state.songs) else emptyList()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val downloads: StateFlow<Map<String, DownloadRecord>> = services.downloads.records
         .map { list -> list.associateBy { it.videoId } }
@@ -189,6 +219,14 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     val activeDownloads: StateFlow<Int> = services.downloads.records
         .map { list -> list.count { it.isActive } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun setSort(order: SongSort) {
+        sort.value = order
+        Prefs.setSort(app, order)
+    }
+
+    /** Reads the phone's storage again, e.g. after a permission was granted. */
+    fun refreshLocal() = services.localMusic.refresh()
 
     fun createPlaylist(name: String): Playlist = services.playlists.create(name)
     fun rename(id: String, name: String) = services.playlists.rename(id, name)
@@ -208,10 +246,11 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         return "Added to \"${playlist.name}\""
     }
 
+    /** Plays songs from YouTube (a playlist you made). Songs that are saved play from their file. */
     fun play(songs: List<YtSong>, index: Int) = services.player.playSongs(songs, index)
 
-    fun playDownloaded(records: List<DownloadRecord>, index: Int) =
-        services.player.playSongs(records.map { it.toSong() }, index)
+    /** Plays saved songs from their files, so it works with no internet. */
+    fun playLocal(songs: List<LocalSong>, index: Int) = services.player.playLocal(songs, index)
 
     fun download(song: YtSong): String = services.downloads.enqueue(song).message(song.title)
 
@@ -222,3 +261,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** A saved song as something that can go in a playlist. */
+fun LocalSong.toYtSong(): YtSong? = videoId?.let { YtSong(it, title, artist, artwork?.takeIf { a -> a.startsWith("http") }, durationMs) }
