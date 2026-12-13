@@ -10,6 +10,8 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import com.islet.android.Permissions
+import com.islet.android.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -31,8 +33,13 @@ import timber.log.Timber
 import java.io.File
 
 /**
- * The songs saved on this phone, read straight from its music storage (the Music/Islet folder),
- * so they are there with no internet. The download list adds the cover and the YouTube id.
+ * The songs on this phone, read straight from its music storage, so they are there with no internet.
+ *
+ * With permission to read music it takes every song on the phone (all folders and memory cards),
+ * and leaves out ringtones, notification sounds, alarms and clips shorter than the limit in the
+ * settings. Without that permission it only sees the Music/Islet folder, which Islet itself writes
+ * to, and [State.Ready.limited] is true so the app can ask for access. The download list adds the
+ * YouTube id and the cover of downloaded songs.
  *
  * The list updates by itself when files are added or deleted, and when a download finishes.
  */
@@ -45,7 +52,8 @@ class LocalMusicRepository(
 ) {
     sealed interface State {
         data object Loading : State
-        data class Ready(val songs: List<LocalSong>) : State
+        /** [limited] is true when only Islet's own folder could be read, because access to the music on the phone wasn't given. */
+        data class Ready(val songs: List<LocalSong>, val limited: Boolean = false) : State
         data class Failed(val message: String) : State
     }
 
@@ -87,7 +95,7 @@ class LocalMusicRepository(
             val result = runCatching { query() }
             result.onFailure { Timber.w(it, "Could not read local songs") }
             _state.value = result.fold(
-                onSuccess = { State.Ready(it) },
+                onSuccess = { State.Ready(it.songs, it.limited) },
                 onFailure = { State.Failed(it.message ?: "Couldn't read your songs") }
             )
             // Covers that were never saved can be fetched now that the list is up
@@ -95,14 +103,17 @@ class LocalMusicRepository(
         }
     }
 
-    private fun query(): List<LocalSong> {
+    private class Scan(val songs: List<LocalSong>, val limited: Boolean)
+
+    private fun query(): Scan {
         val records = store.records.value.filter { it.state == DownloadState.DONE && it.fileUri != null }
         // Join by the file's number, so external and external_primary addresses both match
         val recordsById = records.mapNotNull { record ->
             runCatching { ContentUris.parseId(Uri.parse(record.fileUri)) }.getOrNull()?.let { it to record }
         }.toMap()
 
-        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        // All volumes: the phone's memory and any memory card
+        val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -110,12 +121,34 @@ class LocalMusicRepository(
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.DISPLAY_NAME
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.RELATIVE_PATH
         )
+
+        val permitted = Permissions.audioGranted(context)
+        val ownFolder = "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
+        val ownFolderArg = Environment.DIRECTORY_MUSIC + "/" + YoutubeDownloadWorker.FOLDER + "%"
+        val selection: String
+        val selectionArgs: Array<String>
+        if (permitted) {
+            // Music, not ringtones or clips. Islet's own downloads always count, whatever their length.
+            val minMs = Prefs.minSongSeconds(context) * 1000L
+            selection = "((${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ? " +
+                "AND COALESCE(${MediaStore.Audio.Media.IS_RINGTONE}, 0) = 0 " +
+                "AND COALESCE(${MediaStore.Audio.Media.IS_NOTIFICATION}, 0) = 0 " +
+                "AND COALESCE(${MediaStore.Audio.Media.IS_ALARM}, 0) = 0) OR $ownFolder) " +
+                "AND COALESCE(${MediaStore.Audio.Media.TITLE}, '') != ''"
+            selectionArgs = arrayOf(minMs.toString(), ownFolderArg)
+        } else {
+            selection = ownFolder
+            selectionArgs = arrayOf(ownFolderArg)
+        }
         val args = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?")
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(Environment.DIRECTORY_MUSIC + "/" + YoutubeDownloadWorker.FOLDER + "%"))
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
             putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_EXCLUDE)
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_EXCLUDE)
         }
 
         val songs = ArrayList<LocalSong>()
@@ -123,28 +156,32 @@ class LocalMusicRepository(
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(0)
                 val record = recordsById[id]
-                val displayName = cursor.getString(6).orEmpty().substringBeforeLast('.')
-                val title = cursor.cleanText(1) ?: record?.title ?: displayName
-                val artist = cursor.cleanText(2) ?: record?.artist.orEmpty()
-                val album = cursor.cleanText(3).orEmpty()
+                val displayName = cursor.getString(7).orEmpty()
+                val names = SongNames.resolve(cursor.cleanText(1), cursor.cleanText(2), record?.title, record?.artist, displayName)
+                val rawAlbum = cursor.cleanText(3).orEmpty()
+                val album = if (SongNames.isFolderName(rawAlbum, cursor.getString(8))) "" else rawAlbum
                 val duration = cursor.getLong(4).takeIf { it > 0 } ?: record?.durationMs ?: 0L
+                val modified = cursor.getLong(6) * 1000L
                 val added = cursor.getLong(5) * 1000L
                 val uri = ContentUris.withAppendedId(collection, id).toString()
-                val cover = record?.artworkPath?.takeIf { File(it).isFile } ?: record?.thumbnailUrl
+                // A downloaded song has its cover saved. Any other song shows the picture inside its own file.
+                val saved = record?.artworkPath?.takeIf { File(it).isFile } ?: record?.thumbnailUrl
                 songs += LocalSong(
                     key = record?.videoId ?: uri,
                     uri = uri,
-                    title = title,
-                    artist = artist,
+                    title = names.title,
+                    artist = names.artist,
                     album = album,
                     durationMs = duration,
-                    addedAtMs = if (added > 0) added else record?.updatedAt ?: 0L,
+                    addedAtMs = if (added > 0) added else if (modified > 0) modified else record?.updatedAt ?: 0L,
                     videoId = record?.videoId,
-                    artwork = cover
+                    artwork = saved,
+                    mediaId = id,
+                    modifiedAtMs = modified
                 )
             }
         }
-        return LocalSongs.dedupe(songs)
+        return Scan(LocalSongs.dedupe(songs), limited = !permitted)
     }
 
     /** MediaStore writes "<unknown>" for a missing tag. */
@@ -175,8 +212,8 @@ class LocalMusicRepository(
         }
         if (saved > 0) {
             // Pick the saved covers up in the list
-            val songs = runCatching { query() }.getOrNull() ?: return
-            _state.value = State.Ready(songs)
+            val scan = runCatching { query() }.getOrNull() ?: return
+            _state.value = State.Ready(scan.songs, scan.limited)
         }
     }
 

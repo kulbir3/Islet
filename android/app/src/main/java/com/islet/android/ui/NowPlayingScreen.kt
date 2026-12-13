@@ -73,6 +73,7 @@ import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.islet.android.LyricLine
 import com.islet.android.LyricsService
+import com.islet.android.youtube.LyricsRepository
 import com.islet.android.youtube.PlayerConnection
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
@@ -126,7 +127,9 @@ private fun NowPlayingContent(
     val colors = PlayerColors(tint, background)
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    var offsetMs by remember(now.videoId) { mutableLongStateOf(0L) }
+    // The same song has the same lyrics and the same sync offset wherever it plays from
+    val lyricKey = remember(now.artist, now.title) { LyricsRepository.keyFor(now.artist, now.title) }
+    var offsetMs by remember(lyricKey) { mutableLongStateOf(services.lyrics.offset(lyricKey)) }
     var reload by remember { mutableIntStateOf(0) }
     var manualSearch by remember { mutableStateOf<ManualSearch?>(null) }
     // Set by a manual search: replaces the artist and title that were looked up
@@ -142,10 +145,10 @@ private fun NowPlayingContent(
         }
     }
 
-    val lyrics by produceState<LyricsUi>(LyricsUi.Loading, now.videoId, reload, override) {
+    val lyrics by produceState<LyricsUi>(LyricsUi.Loading, lyricKey, reload, override) {
         value = LyricsUi.Loading
         val result = services.lyrics.load(
-            key = now.videoId,
+            key = lyricKey,
             artist = override?.artist ?: now.artist,
             title = override?.title ?: now.title,
             album = if (override == null) now.album.takeUnless { it == "YouTube Music" }.orEmpty() else "",
@@ -167,7 +170,10 @@ private fun NowPlayingContent(
                 position = position,
                 duration = duration,
                 offsetMs = offsetMs,
-                onOffset = { offsetMs = it },
+                onOffset = {
+                    offsetMs = it
+                    services.lyrics.setOffset(lyricKey, it)
+                },
                 player = player,
                 onBack = { showLyrics = false },
                 onRetry = { reload++ },

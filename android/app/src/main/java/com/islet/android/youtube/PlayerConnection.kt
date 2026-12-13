@@ -11,7 +11,12 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.islet.android.PlaybackService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -33,6 +38,7 @@ class PlayerConnection(private val context: Context) {
     private val _now = MutableStateFlow<Now?>(null)
     val now: StateFlow<Now?> = _now.asStateFlow()
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
     private var connecting = false
     private val waiting = ArrayList<(MediaController) -> Unit>()
@@ -78,25 +84,37 @@ class PlayerConnection(private val context: Context) {
      */
     fun playLocal(songs: List<LocalSong>, index: Int) {
         if (songs.isEmpty()) return
-        val items = songs.map { song ->
-            MediaItem.Builder()
-                .setMediaId(song.key)
-                .setUri(Uri.parse(song.uri))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
-                        .setAlbumTitle(song.album.ifBlank { "YouTube Music" })
-                        .setArtworkUri(song.artwork?.let { art -> if (art.startsWith("http")) Uri.parse(art) else Uri.fromFile(java.io.File(art)) })
-                        .setDurationMs(song.durationMs.takeIf { it > 0 })
-                        .build()
-                )
-                .build()
-        }
-        withController { c ->
-            c.setMediaItems(items, index.coerceIn(0, items.lastIndex), 0L)
-            c.prepare()
-            c.play()
+        scope.launch {
+            val artwork = YoutubeServices.get(context).artwork
+            val start = index.coerceIn(0, songs.lastIndex)
+            // The cover of the song that starts first, read now so the notification and the island have it at once
+            songs[start].songArt?.let { withContext(Dispatchers.IO) { artwork.get(it) } }
+            val items = songs.map { song ->
+                val cover = song.artwork?.let { art -> if (art.startsWith("http")) Uri.parse(art) else Uri.fromFile(java.io.File(art)) }
+                    ?: song.songArt?.let { Uri.fromFile(artwork.jpegFor(it)) }
+                MediaItem.Builder()
+                    .setMediaId(song.key)
+                    .setUri(Uri.parse(song.uri))
+                    .setMediaMetadata(
+                        MediaMetadata.Builder()
+                            .setTitle(song.title)
+                            .setArtist(song.artist)
+                            .setAlbumTitle(song.album.ifBlank { "YouTube Music" })
+                            .setArtworkUri(cover)
+                            .setDurationMs(song.durationMs.takeIf { it > 0 })
+                            .build()
+                    )
+                    .build()
+            }
+            withController { c ->
+                c.setMediaItems(items, start, 0L)
+                c.prepare()
+                c.play()
+            }
+            // The covers of the next few songs, in the background
+            launch(Dispatchers.IO) {
+                for (next in (start + 1)..minOf(start + 3, songs.lastIndex)) songs[next].songArt?.let { artwork.get(it) }
+            }
         }
     }
 

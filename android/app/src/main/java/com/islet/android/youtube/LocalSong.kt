@@ -19,8 +19,21 @@ data class LocalSong(
     val addedAtMs: Long,
     val videoId: String?,
     /** A saved cover file path, or an https address when there is no saved file. Null when unknown. */
-    val artwork: String?
+    val artwork: String?,
+    /** The file's number in the phone's music storage, or 0 when it isn't known. */
+    val mediaId: Long = 0L,
+    /** When the file last changed. A changed file may have a new cover. */
+    val modifiedAtMs: Long = 0L
 ) {
+    /** Where this song's own cover can be read from (the picture inside the file). Null when the file isn't known. */
+    val songArt: SongArt? get() = if (mediaId > 0) SongArt(mediaId, uri, modifiedAtMs) else null
+
+    /**
+     * What to show as the cover: a saved cover file or address (downloads), otherwise the picture
+     * inside this song's own file. It is never an album's cover, so songs don't share one by mistake.
+     */
+    val cover: Any? get() = artwork?.let { if (it.startsWith("/")) java.io.File(it) else it } ?: songArt
+
     val artistLabel: String get() = artist.ifBlank { UNKNOWN_ARTIST }
     val albumLabel: String get() = album.ifBlank { UNKNOWN_ALBUM }
 
@@ -31,23 +44,33 @@ data class LocalSong(
 }
 
 /** The ways the song list can be ordered. */
-enum class SongSort(val label: String) {
-    ADDED_NEWEST("Date added: newest first"),
-    ADDED_OLDEST("Date added: oldest first"),
-    TITLE_AZ("Title: A to Z"),
-    TITLE_ZA("Title: Z to A"),
-    ARTIST_AZ("Artist: A to Z"),
-    ARTIST_ZA("Artist: Z to A"),
-    DURATION_SHORT("Duration: shortest first"),
-    DURATION_LONG("Duration: longest first")
+enum class SongSort(val label: String, val short: String) {
+    // New orders go at the end: the chosen one is saved as its position
+    ADDED_NEWEST("Date added: newest first", "Newest"),
+    ADDED_OLDEST("Date added: oldest first", "Oldest"),
+    TITLE_AZ("Title: A to Z", "Title A-Z"),
+    TITLE_ZA("Title: Z to A", "Title Z-A"),
+    ARTIST_AZ("Artist: A to Z", "Artist A-Z"),
+    ARTIST_ZA("Artist: Z to A", "Artist Z-A"),
+    DURATION_SHORT("Duration: shortest first", "Shortest"),
+    DURATION_LONG("Duration: longest first", "Longest"),
+    ALBUM_AZ("Album: A to Z", "Album A-Z"),
+    ALBUM_ZA("Album: Z to A", "Album Z-A")
 }
+
+/** Identifies the picture inside one song's file. The change time is part of it, so an edited file gets its new cover. */
+data class SongArt(val mediaId: Long, val uri: String, val modifiedAtMs: Long)
 
 data class LocalAlbum(val name: String, val artist: String, val songs: List<LocalSong>) {
     val artwork: String? get() = songs.firstNotNullOfOrNull { it.artwork }
+
+    /** The cover of the first song that has a saved one, otherwise of the first song. */
+    val cover: Any? get() = (songs.firstOrNull { it.artwork != null } ?: songs.firstOrNull())?.cover
 }
 
 data class LocalArtist(val name: String, val songs: List<LocalSong>) {
     val artwork: String? get() = songs.firstNotNullOfOrNull { it.artwork }
+    val cover: Any? get() = (songs.firstOrNull { it.artwork != null } ?: songs.firstOrNull())?.cover
 }
 
 object LocalSongs {
@@ -65,6 +88,8 @@ object LocalSongs {
             SongSort.ARTIST_ZA -> compareByDescending(byText) { it.artistLabel }
             SongSort.DURATION_SHORT -> compareBy<LocalSong> { it.durationMs }
             SongSort.DURATION_LONG -> compareByDescending<LocalSong> { it.durationMs }
+            SongSort.ALBUM_AZ -> compareBy(byText) { it.albumLabel }
+            SongSort.ALBUM_ZA -> compareByDescending(byText) { it.albumLabel }
         }
         return songs.sortedWith(order.then(newestFirst))
     }
@@ -112,8 +137,5 @@ object LocalSongs {
             .sortedWith(compareBy(byText) { it.name })
 
     /** Lower case, with only letters and digits left, so "Song (Live)!" and "song live" match. */
-    internal fun normalize(text: String): String =
-        buildString {
-            for (ch in text.lowercase(Locale.ROOT)) if (Character.isLetterOrDigit(ch)) append(ch)
-        }
+    internal fun normalize(text: String): String = SongNames.normalize(text)
 }

@@ -474,10 +474,11 @@ private fun formatSpeed(bytesPerSec: Long): String =
 
 // region Shared bits
 
-/** A cover. [model] is an https address, a File, or null for the placeholder. */
+/** A cover. [model] is an https address, a File, a song's own picture, or null for the placeholder. A picture that can't be read shows the placeholder too. */
 @Composable
 internal fun Cover(model: Any?, sizeDp: Int, shape: Shape = RoundedCornerShape(12.dp)) {
-    val empty = model == null || (model is String && model.isBlank())
+    var failed by remember(model) { mutableStateOf(false) }
+    val empty = failed || model == null || (model is String && model.isBlank())
     if (empty) {
         Box(
             Modifier.size(sizeDp.dp).clip(shape).background(IsletColors.CardHigh),
@@ -490,6 +491,7 @@ internal fun Cover(model: Any?, sizeDp: Int, shape: Shape = RoundedCornerShape(1
             model = model,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            onError = { failed = true },
             modifier = Modifier.size(sizeDp.dp).clip(shape)
         )
     }

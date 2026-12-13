@@ -1,58 +1,124 @@
 package com.islet.android
 
 import android.net.Uri
+import com.islet.android.youtube.LyricsMatcher
+import com.islet.android.youtube.SongNames
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 data class LyricLine(val timeMs: Long, val text: String)
 
-/** What was found for a song: timed lines, static text, or neither. */
-data class LyricsResult(val synced: List<LyricLine>, val plain: String?) {
+/**
+ * What was found for a song: timed lines, static text, or neither.
+ * [failed] means the search could not be made (no connection, a busy server), so "nothing" is not the final answer.
+ */
+data class LyricsResult(val synced: List<LyricLine>, val plain: String?, val failed: Boolean = false) {
     val isEmpty: Boolean get() = synced.isEmpty() && plain.isNullOrBlank()
 }
 
-/** Synced lyrics from LRCLIB (https://lrclib.net). Call off the main thread. */
+/**
+ * Looks lyrics up on LRCLIB (https://lrclib.net).
+ *
+ * It asks for the exact song first, and then tries a series of searches, from the exact words to
+ * simpler and simpler ones. Every result is checked against the song (title, artist, length), so a
+ * wrong song's lyrics are dropped. Call it off the main thread.
+ */
 object LyricsService {
+    private const val API = "https://lrclib.net/api"
 
-    /** Synced lines only. Used by the island. */
+    /** Synced lines only. */
     fun fetch(artist: String, title: String, album: String, durationMs: Long): List<LyricLine> =
         fetchFull(artist, title, album, durationMs).synced
 
-    /** Synced lyrics when LRCLIB has them, otherwise plain (static) lyrics, otherwise nothing. */
     fun fetchFull(artist: String, title: String, album: String, durationMs: Long): LyricsResult {
-        val query = StringBuilder("artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}")
-        if (album.isNotEmpty()) query.append("&album_name=${Uri.encode(album)}")
-        if (durationMs > 0) query.append("&duration=${(durationMs / 1000.0).roundToInt()}")
-
+        val song = LyricsMatcher.Song(title, artist, durationMs / 1000.0)
+        var couldNotAsk = false
         var plain: String? = null
-        try {
-            Net.get("https://lrclib.net/api/get?$query")?.let { bytes ->
-                val obj = JSONObject(String(bytes))
-                val synced = obj.text("syncedLyrics")
-                if (synced.isNotEmpty()) return LyricsResult(parse(synced), obj.text("plainLyrics").ifBlank { null })
-                plain = obj.text("plainLyrics").ifBlank { null }
-            }
 
-            // No exact match: search and take the closest one with synced lyrics, else one with plain lyrics
-            val search = "artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}"
-            Net.get("https://lrclib.net/api/search?$search")?.let { bytes ->
-                val results = JSONArray(String(bytes))
-                for (i in 0 until results.length()) {
-                    val item = results.optJSONObject(i) ?: continue
-                    val seconds = item.optDouble("duration", 0.0)
-                    if (durationMs > 0 && seconds > 0 && abs(seconds * 1000 - durationMs) > 3000) continue
-                    val synced = item.text("syncedLyrics")
-                    if (synced.isNotEmpty()) return LyricsResult(parse(synced), item.text("plainLyrics").ifBlank { null })
-                    if (plain == null) plain = item.text("plainLyrics").ifBlank { null }
+        try {
+            // 1. The exact song, by its details
+            val exact = StringBuilder("artist_name=${Uri.encode(artist)}&track_name=${Uri.encode(title)}")
+            if (album.isNotEmpty()) exact.append("&album_name=${Uri.encode(album)}")
+            if (durationMs > 0) exact.append("&duration=${(durationMs / 1000.0).roundToInt()}")
+            if (!SongNames.isUnknown(artist)) {
+                val response = call("get?$exact")
+                if (response.transient) couldNotAsk = true
+                response.body?.let { bytes ->
+                    val obj = JSONObject(String(bytes))
+                    val synced = obj.text("syncedLyrics")
+                    if (synced.isNotEmpty()) return LyricsResult(parse(synced), obj.text("plainLyrics").ifBlank { null })
+                    plain = obj.text("plainLyrics").ifBlank { null }
                 }
             }
+
+            // 2. Searches, from the exact words to simpler ones. The first good match wins.
+            for (query in searchQueries(artist, title)) {
+                val response = call("search?$query")
+                if (response.transient) {
+                    couldNotAsk = true
+                    continue
+                }
+                val body = response.body ?: continue
+                val results = JSONArray(String(body))
+                val candidates = ArrayList<LyricsMatcher.Candidate>()
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i)
+                    candidates += if (item == null) {
+                        LyricsMatcher.Candidate("", "", 0.0, hasSynced = false, hasPlain = false)
+                    } else {
+                        LyricsMatcher.Candidate(
+                            title = item.text("trackName").ifEmpty { item.text("name") },
+                            artist = item.text("artistName"),
+                            durationSec = item.optDouble("duration", 0.0),
+                            hasSynced = item.text("syncedLyrics").isNotEmpty(),
+                            hasPlain = item.text("plainLyrics").isNotEmpty()
+                        )
+                    }
+                }
+                val best = LyricsMatcher.bestIndex(song, candidates) ?: continue
+                val item = results.getJSONObject(best)
+                val synced = item.text("syncedLyrics")
+                if (synced.isNotEmpty()) return LyricsResult(parse(synced), item.text("plainLyrics").ifBlank { null })
+                if (plain == null) plain = item.text("plainLyrics").ifBlank { null }
+            }
         } catch (e: Exception) {
-            // fall through with whatever was found
+            couldNotAsk = true
         }
-        return LyricsResult(emptyList(), plain)
+        return LyricsResult(emptyList(), plain, failed = plain == null && couldNotAsk)
     }
+
+    /** The search requests to try, in order. Repeats are left out. */
+    internal fun searchQueries(artist: String, title: String): List<String> {
+        val known = !SongNames.isUnknown(artist)
+        val queries = LinkedHashSet<String>()
+        fun add(vararg pairs: Pair<String, String>) {
+            val usable = pairs.filter { it.second.isNotBlank() }
+            if (usable.isNotEmpty()) queries += usable.joinToString("&") { "${it.first}=${Uri.encode(it.second)}" }
+        }
+        if (known) {
+            add("track_name" to title, "artist_name" to artist)
+            add("q" to "$artist $title")
+            add("track_name" to SongNames.simplifyTitle(title), "artist_name" to SongNames.simplifyArtist(artist))
+        }
+        add("track_name" to SongNames.smartTitle(title), *(if (known) arrayOf("artist_name" to SongNames.simplifyArtist(artist)) else emptyArray<Pair<String, String>>()))
+        // A last try with the title alone. The matcher still has to agree on title and length.
+        add("track_name" to SongNames.smartTitle(title))
+        return queries.toList()
+    }
+
+    /** Makes one API call. Calls are spaced out, so a long playlist doesn't hammer the server. */
+    private fun call(path: String): Net.Response {
+        synchronized(this) {
+            val wait = lastCall + MIN_GAP_MS - System.currentTimeMillis()
+            if (wait > 0) Thread.sleep(wait)
+            lastCall = System.currentTimeMillis()
+        }
+        return Net.request("$API/$path")
+    }
+
+    private const val MIN_GAP_MS = 150L
+    private var lastCall = 0L
 
     private fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name, "")
 

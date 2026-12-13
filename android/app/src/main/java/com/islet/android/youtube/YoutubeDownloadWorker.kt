@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -80,6 +81,10 @@ class YoutubeDownloadWorker(
         if (alreadySaved.isNotEmpty()) {
             store.markDone(videoId, alreadySaved.first().toString(), skipped = true)
             runCatching { services.localMusic.cacheCover(videoId) }
+            // Lyrics too, quietly, so they are there when the song plays with no internet
+            services.appScope.launch(Dispatchers.IO) {
+                services.lyrics.prefetch(artist, title, "", store.get(videoId)?.durationMs ?: 0L)
+            }
             return Result.success(Data.Builder().putBoolean(KEY_ALREADY_DOWNLOADED, true).build())
         }
         // Leftovers from an earlier run that was killed before it could clean up.
@@ -108,6 +113,10 @@ class YoutubeDownloadWorker(
             )
             store.markDone(videoId, itemUri.toString())
             runCatching { services.localMusic.cacheCover(videoId) }
+            // Lyrics too, quietly, so they are there when the song plays with no internet
+            services.appScope.launch(Dispatchers.IO) {
+                services.lyrics.prefetch(artist, title, "", store.get(videoId)?.durationMs ?: 0L)
+            }
             Result.success()
         } catch (e: CancellationException) {
             discard(resolver, itemUri)

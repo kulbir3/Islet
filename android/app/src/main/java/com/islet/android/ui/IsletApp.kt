@@ -39,6 +39,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.islet.android.Prefs
 import com.islet.android.R
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
@@ -73,13 +74,22 @@ fun IsletApp() {
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
 
     // Downloads and playback both show a notification, which needs permission on Android 13+
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    // The first time, ask to read the music on the phone, so the songs show up. Then the notifications.
+    val audio = rememberAudioPermission(onResult = {
+        library.refreshLocal()
+        askForNotifications()
+    })
+    LaunchedEffect(Unit) {
+        if (!audio.granted && !Prefs.askedAudioPermission(context)) audio.request() else askForNotifications()
     }
 
     // Back from another app or the system settings: songs may have been added or removed meanwhile

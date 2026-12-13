@@ -68,12 +68,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
     var overlayOk by remember { mutableStateOf(Permissions.overlayGranted(context)) }
     var listenerOk by remember { mutableStateOf(Permissions.listenerEnabled(context)) }
 
-    val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    var audioOk by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) }
-    val audioRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        audioOk = granted
-        vm.refreshLocal()
-    }
+    val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
+    var minSeconds by remember { mutableStateOf(Prefs.minSongSeconds(context)) }
 
     var detection by remember { mutableStateOf<IslandSupport.Detection?>(null) }
     LaunchedEffect(Unit) { detection = withContext(Dispatchers.IO) { IslandSupport.detect() } }
@@ -82,7 +78,6 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
     LifecycleResumeEffect(Unit) {
         overlayOk = Permissions.overlayGranted(context)
         listenerOk = Permissions.listenerEnabled(context)
-        audioOk = ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
         Prefs.poke(context)
         onPauseOrDispose { }
     }
@@ -210,10 +205,34 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
         item(key = "audio") {
             SetupCard(
                 title = "Music files",
-                body = "Optional. Lets Islet find songs in Music/Islet that were saved before, for example by an earlier install.",
-                done = audioOk,
-                action = "Allow"
-            ) { audioRequest.launch(audioPermission) }
+                body = "Lets Islet list all the songs on your phone, in every folder, and read their covers. Without it only the songs Islet downloaded show.",
+                done = audio.granted,
+                action = if (audio.canAskAgain) "Allow" else "Open settings"
+            ) { audio.allow() }
+        }
+
+        item(key = "h_library") { Heading("Library") }
+        item(key = "minlength") {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Hide short audio", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(0 to "Show all", 30 to "Under 30 s", 60 to "Under 60 s")) { (seconds, label) ->
+                        PillChip(label, selected = seconds == minSeconds, onClick = {
+                            minSeconds = seconds
+                            Prefs.setMinSongSeconds(context, seconds)
+                            vm.refreshLocal()
+                        })
+                    }
+                }
+                Text(
+                    "Clips, voice notes and ringtones shorter than this are left out of your songs. Ringtones, notification sounds and alarms are always left out.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         item(key = "h_about") { Heading("About") }

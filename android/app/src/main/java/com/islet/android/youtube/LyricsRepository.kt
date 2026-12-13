@@ -6,29 +6,36 @@ import com.islet.android.LyricLine
 import com.islet.android.LyricsResult
 import com.islet.android.LyricsService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Lyrics for the lyrics screen. A song's lyrics are saved on the device after the first lookup,
- * so they open instantly and work offline afterwards.
+ * Lyrics for every part of the app: the lyrics screen, the island, and the quiet look-up done
+ * when a download finishes. Whatever is found is kept on the phone, so the next time it opens at
+ * once, with no internet. A song with no lyrics is remembered for a few days, so it isn't searched
+ * again on every play, but a failed search (no connection) is never remembered as "none".
  */
 class LyricsRepository(context: Context) {
     private val directory = File(context.filesDir, "lyrics")
+    private val offsets = context.getSharedPreferences("islet_lyrics", Context.MODE_PRIVATE)
     private val gson = Gson()
+    private val locks = ConcurrentHashMap<String, Mutex>()
     private val memory = object : LinkedHashMap<String, LyricsResult>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsResult>?) = size > 30
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsResult>?) = size > 150
     }
 
     /** What is saved on disk for a song. Plain data, so Gson can read it back. */
-    private class Saved(val lines: List<Line>, val plain: String?)
+    private class Saved(val lines: List<Line>, val plain: String?, val missingAt: Long? = null)
     private class Line(val timeMs: Long, val text: String)
 
     /**
-     * @param key identifies the song (its video id), so a manual search can replace a bad match.
-     * @param force skip what is saved and ask LRCLIB again.
+     * @param key identifies the song, see [keyFor]. A manual search is saved under the same key, so it replaces a bad match.
+     * @param force ignore what is saved and search again.
      */
     suspend fun load(
         key: String,
@@ -38,58 +45,102 @@ class LyricsRepository(context: Context) {
         durationMs: Long,
         force: Boolean = false
     ): LyricsResult = withContext(Dispatchers.IO) {
-        if (!force) {
-            synchronized(memory) { memory[key] }?.let { return@withContext it }
-            readFromDisk(key)?.let {
-                synchronized(memory) { memory[key] = it }
-                return@withContext it
+        locks.getOrPut(key) { Mutex() }.withLock {
+            if (!force) {
+                synchronized(memory) { memory[key] }?.let { return@withLock it }
+                readFromDisk(key)?.let { saved ->
+                    val missingAt = saved.missingAt
+                    if (missingAt == null) {
+                        val result = LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
+                        synchronized(memory) { memory[key] = result }
+                        return@withLock result
+                    }
+                    // Searched before and found nothing: don't ask again for a few days
+                    if (System.currentTimeMillis() - missingAt < MISSING_FOR_MS) return@withLock LyricsResult(emptyList(), null)
+                }
             }
-        }
-        var result = LyricsService.fetchFull(artist, title, album, durationMs)
-        if (result.isEmpty) {
-            // YouTube titles carry extras ("Official Video", "Remastered") that LRCLIB does not
-            val cleaned = cleanTitle(title)
-            if (cleaned.isNotBlank() && cleaned != title) {
-                result = LyricsService.fetchFull(artist, cleaned, "", durationMs)
+
+            // A song with no tags is looked up by what its file name says
+            var searchArtist = artist
+            var searchTitle = title
+            if (SongNames.isUnknown(searchArtist)) {
+                SongNames.splitArtistTitle(searchTitle)?.let {
+                    searchArtist = it.artist
+                    searchTitle = it.title
+                }
             }
+
+            var result = LyricsService.fetchFull(searchArtist, searchTitle, album, durationMs)
+            if (result.isEmpty && !result.failed) {
+                // Once more without the album: a wrong album name hides a right match
+                if (album.isNotEmpty()) result = LyricsService.fetchFull(searchArtist, searchTitle, "", durationMs)
+            }
+            when {
+                !result.isEmpty -> {
+                    synchronized(memory) { memory[key] = result }
+                    save(key, Saved(result.synced.map { Line(it.timeMs, it.text) }, result.plain))
+                }
+                !result.failed -> save(key, Saved(emptyList(), null, missingAt = System.currentTimeMillis()))
+            }
+            result
         }
-        if (!result.isEmpty) {
-            synchronized(memory) { memory[key] = result }
-            writeToDisk(key, result)
-        }
-        result
     }
+
+    /** What is already saved for a song, without asking the internet. Null if nothing. */
+    fun saved(key: String): LyricsResult? {
+        synchronized(memory) { memory[key] }?.let { return it }
+        val saved = readFromDisk(key) ?: return null
+        if (saved.missingAt != null) return null
+        return LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
+    }
+
+    /** Looks lyrics up quietly, so they are ready when the song plays, even with no internet then. */
+    suspend fun prefetch(artist: String, title: String, album: String, durationMs: Long) {
+        runCatching { load(keyFor(artist, title), artist, title, album, durationMs) }
+            .onFailure { Timber.w(it, "Lyrics prefetch failed") }
+    }
+
+    // region How far a song's lyrics are shifted, kept per song
+
+    fun offset(key: String): Long = offsets.getLong("offset:$key", 0L)
+
+    fun setOffset(key: String, ms: Long) {
+        offsets.edit().apply { if (ms == 0L) remove("offset:$key") else putLong("offset:$key", ms) }.apply()
+    }
+
+    // endregion
 
     private fun fileFor(key: String): File {
         val hash = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
         return File(directory, "$hash.json")
     }
 
-    private fun readFromDisk(key: String): LyricsResult? = runCatching {
+    private fun readFromDisk(key: String): Saved? = runCatching {
         val file = fileFor(key)
         if (!file.isFile) return null
-        val saved = gson.fromJson(file.readText(), Saved::class.java)
-        LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
+        gson.fromJson(file.readText(), Saved::class.java)
     }.getOrElse {
         Timber.w(it, "Could not read saved lyrics")
         null
     }
 
-    private fun writeToDisk(key: String, result: LyricsResult) {
+    private fun save(key: String, saved: Saved) {
         runCatching {
             directory.mkdirs()
-            val saved = Saved(result.synced.map { Line(it.timeMs, it.text) }, result.plain)
             fileFor(key).writeText(gson.toJson(saved))
         }.onFailure { Timber.w(it, "Could not save lyrics") }
     }
 
     companion object {
-        private val EXTRAS = Regex(
-            "\\s*[(\\[][^)\\]]*(official|video|audio|lyric|visuali[sz]er|remaster|hd|4k|mv)[^)\\]]*[)\\]]",
-            RegexOption.IGNORE_CASE
-        )
+        private const val MISSING_FOR_MS = 3L * 24 * 60 * 60 * 1000
 
-        /** "Song (Official Video) [HD]" becomes "Song". */
-        fun cleanTitle(title: String): String = title.replace(EXTRAS, "").trim()
+        /**
+         * The same song gets the same key wherever it plays from (the lyrics screen, the island,
+         * a download), so one lookup serves them all. Extras like "(Official Video)" don't change it.
+         */
+        fun keyFor(artist: String, title: String): String {
+            val a = if (SongNames.isUnknown(artist)) "" else SongNames.normalize(SongNames.simplifyArtist(artist))
+            return a + "|" + SongNames.normalize(SongNames.simplifyTitle(title))
+        }
     }
 }

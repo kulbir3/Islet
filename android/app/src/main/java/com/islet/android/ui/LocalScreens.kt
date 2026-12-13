@@ -182,6 +182,7 @@ private fun SongsPanel(
     val sort by vm.sort.collectAsStateWithLifecycle()
     val player = YoutubeServices.get(LocalContext.current).player
     val now by player.now.collectAsStateWithLifecycle()
+    val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var sortOpen by remember { mutableStateOf(false) }
@@ -191,9 +192,14 @@ private fun SongsPanel(
         is LocalMusicRepository.State.Failed -> ErrorBlock(current.message) { vm.refreshLocal() }
         is LocalMusicRepository.State.Ready -> {
             if (current.songs.isEmpty()) {
-                EmptySongs(onOpenSearch)
+                if (current.limited) AudioPermissionPrompt(audio) else EmptySongs(onOpenSearch)
             } else {
+                // Items above the songs, so the locate button knows where the list really starts
+                val headerItems = if (current.limited) 2 else 1
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                    if (current.limited) {
+                        item(key = "permission") { AudioPermissionCard(audio, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                    }
                     item(key = "actions") {
                         Column {
                             Row(
@@ -206,15 +212,25 @@ private fun SongsPanel(
                                 // Jump to the song that is playing
                                 CircleButton(onClick = {
                                     val index = songs.indexOfFirst { it.key == now?.videoId }
-                                    if (index >= 0) scope.launch { listState.animateScrollToItem(index + 1) }
+                                    if (index >= 0) scope.launch { listState.animateScrollToItem(index + headerItems) }
                                     else onMessage("Nothing from your saved songs is playing")
                                 }, size = 48.dp) {
                                     Icon(Icons.Rounded.MyLocation, contentDescription = "Show the song that is playing")
                                 }
+                            }
+                            // The sort order, with its name on the button
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${songs.size} ${if (songs.size == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Box {
-                                    CircleButton(onClick = { sortOpen = true }, size = 48.dp) {
-                                        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "Sort songs")
-                                    }
+                                    SoftPill("Sort: ${sort.short}", Icons.AutoMirrored.Rounded.Sort) { sortOpen = true }
                                     DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
                                         SongSort.entries.forEach { option ->
                                             DropdownMenuItem(
@@ -230,12 +246,6 @@ private fun SongsPanel(
                                     }
                                 }
                             }
-                            Text(
-                                "${songs.size} ${if (songs.size == 1) "song" else "songs"} · ${sort.label}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 6.dp)
-                            )
                         }
                     }
                     items(songs, key = { it.key }) { song ->
@@ -295,7 +305,7 @@ private fun AlbumRow(album: LocalAlbum, onClick: () -> Unit) {
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(coverModel(album.artwork), 56, RoundedCornerShape(16.dp))
+        Cover(album.cover, 56, RoundedCornerShape(16.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(album.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -316,7 +326,7 @@ private fun ArtistRow(artist: LocalArtist, onClick: () -> Unit) {
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(coverModel(artist.artwork), 56, CircleShape)
+        Cover(artist.cover, 56, CircleShape)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(artist.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -345,7 +355,7 @@ internal fun LocalSongRow(
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(coverModel(song.artwork), 56, RoundedCornerShape(16.dp))
+        Cover(song.cover, 56, RoundedCornerShape(16.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 song.title,

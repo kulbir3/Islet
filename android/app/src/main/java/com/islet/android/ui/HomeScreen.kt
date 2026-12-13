@@ -87,6 +87,7 @@ fun HomeScreen(
     val artists by vm.artists.collectAsStateWithLifecycle()
     val now by player.now.collectAsStateWithLifecycle()
     val nowKey = now?.videoId
+    val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 900f)),
@@ -120,8 +121,8 @@ fun HomeScreen(
                 if (current.songs.isEmpty()) {
                     item(key = "empty") {
                         Column(Modifier.fillMaxWidth().height(420.dp)) {
-                            EmptySongs(onOpenSearch)
-                            // Not a button: where the island is switched on
+                            // Without access to the music on the phone there is nothing to list yet
+                            if (current.limited) AudioPermissionPrompt(audio) else EmptySongs(onOpenSearch)
                         }
                     }
                     item(key = "hint") {
@@ -134,6 +135,9 @@ fun HomeScreen(
                         )
                     }
                 } else {
+                    if (current.limited) {
+                        item(key = "permission") { AudioPermissionCard(audio, Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp)) }
+                    }
                     // Recently Added
                     item(key = "h_recent") {
                         SectionTitle("Recently Added", onShuffle = { vm.playLocal(recent.shuffled(), 0) }) {
@@ -257,7 +261,7 @@ private fun RecentItem(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(coverModel(song.artwork), 72, RoundedCornerShape(18.dp))
+        Cover(song.cover, 72, RoundedCornerShape(18.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(
                 "$number. ${song.title}",
@@ -285,7 +289,7 @@ private fun AlbumRow(albums: List<LocalAlbum>, onOpen: (String) -> Unit) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(albums, key = { "al_" + it.name }) { album ->
                 Column(Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(album.name) }) {
-                    Cover(coverModel(album.artwork), size.value.toInt(), RoundedCornerShape(24.dp))
+                    Cover(album.cover, size.value.toInt(), RoundedCornerShape(24.dp))
                     Text(
                         album.name,
                         maxLines = 1,
@@ -316,7 +320,7 @@ private fun ArtistRow(artists: List<LocalArtist>, onOpen: (String) -> Unit) {
                     Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(artist.name) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Cover(coverModel(artist.artwork), size.value.toInt(), CircleShape)
+                    Cover(artist.cover, size.value.toInt(), CircleShape)
                     Text(
                         artist.name,
                         maxLines = 1,

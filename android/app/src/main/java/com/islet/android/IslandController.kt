@@ -19,6 +19,14 @@ import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
+import com.islet.android.youtube.LyricsRepository
+import com.islet.android.youtube.YoutubeServices
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -39,6 +47,9 @@ class IslandController(private val context: Context) {
     private val tag = "Islet"
     private val main = Handler(Looper.getMainLooper())
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var lyricsJob: Job? = null
+    private var lyricOffsetMs = 0L
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val sessionManager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
     private val listenerComponent = ComponentName(context, MediaListenerService::class.java)
@@ -147,6 +158,8 @@ class IslandController(private val context: Context) {
         main.removeCallbacks(tickRunnable)
         artFallback?.let { main.removeCallbacks(it) }
         detach()
+        lyricsJob?.cancel()
+        scope.cancel()
         io.shutdownNow()
     }
 
@@ -249,14 +262,16 @@ class IslandController(private val context: Context) {
         lyrics = emptyList()
         lyricsStatus = LyricsStatus.LOADING
 
-        // Lyrics
-        io.execute {
-            val lines = LyricsService.fetch(info.artist, info.title, info.album, info.durationMs)
-            main.post {
-                if (track?.key == info.key) {
-                    lyrics = lines
-                    lyricsStatus = if (lines.isEmpty()) LyricsStatus.MISSING else LyricsStatus.FOUND
-                }
+        // Lyrics: from the copy saved on the phone if there is one, otherwise searched and then saved
+        lyricsJob?.cancel()
+        val repository = YoutubeServices.get(context).lyrics
+        val lyricKey = LyricsRepository.keyFor(info.artist, info.title)
+        lyricOffsetMs = repository.offset(lyricKey)
+        lyricsJob = scope.launch {
+            val result = repository.load(lyricKey, info.artist, info.title, info.album, info.durationMs)
+            if (track?.key == info.key) {
+                lyrics = result.synced
+                lyricsStatus = if (result.synced.isEmpty()) LyricsStatus.MISSING else LyricsStatus.FOUND
             }
         }
 
@@ -313,7 +328,7 @@ class IslandController(private val context: Context) {
         LyricsStatus.MISSING -> "No synced lyrics"
         LyricsStatus.FOUND -> {
             // Look a little ahead so the line shows up on the beat
-            val i = LyricsService.indexAt(lyrics, positionMs + 150)
+            val i = LyricsService.indexAt(lyrics, positionMs + 150 + lyricOffsetMs)
             val text = if (i >= 0) lyrics[i].text else ""
             text.ifEmpty { "♪" }
         }

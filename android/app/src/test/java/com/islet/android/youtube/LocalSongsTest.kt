@@ -54,6 +54,18 @@ class LocalSongsTest {
         assertEquals(listOf("B", "C", "A"), LocalSongs.sort(tied, SongSort.TITLE_AZ).map { it.artist })
     }
 
+    @Test fun sortsByAlbum() {
+        val list = listOf(song("1", album = "Zebra"), song("2", album = "apple"), song("3", album = "Mango"))
+        assertEquals(listOf("2", "3", "1"), titles(LocalSongs.sort(list, SongSort.ALBUM_AZ)))
+        assertEquals(listOf("1", "3", "2"), titles(LocalSongs.sort(list, SongSort.ALBUM_ZA)))
+    }
+
+    @Test fun theSavedSortOrderIsItsPosition_soNewOnesGoAtTheEnd() {
+        assertEquals(0, SongSort.ADDED_NEWEST.ordinal)
+        assertEquals(7, SongSort.DURATION_LONG.ordinal)
+        assertEquals(8, SongSort.ALBUM_AZ.ordinal)
+    }
+
     @Test fun everySortOrderKeepsEverySong() {
         SongSort.entries.forEach { assertEquals(library.size, LocalSongs.sort(library, it).size) }
     }
@@ -139,5 +151,32 @@ class LocalSongsTest {
         val withCover = song("1", album = "X").copy(artwork = "/covers/a.jpg")
         val albums = LocalSongs.albums(listOf(song("0", album = "X"), withCover))
         assertEquals("/covers/a.jpg", albums.single().artwork)
+    }
+
+    // ----- covers
+
+    @Test fun eachSongOnTheDeviceGetsItsOwnCover() {
+        val a = song("A", uri = "content://media/external/audio/media/11").copy(mediaId = 11, modifiedAtMs = 5, album = "Music")
+        val b = song("B", uri = "content://media/external/audio/media/12").copy(mediaId = 12, modifiedAtMs = 5, album = "Music")
+        // Same album name, but never the same cover
+        assertTrue(a.cover != b.cover)
+        assertEquals(SongArt(11, "content://media/external/audio/media/11", 5), a.cover)
+    }
+
+    @Test fun aDownloadShowsItsSavedCoverBeforeThePictureInTheFile() {
+        val saved = song("A").copy(mediaId = 11, artwork = "/data/covers/abc.jpg")
+        assertEquals(java.io.File("/data/covers/abc.jpg"), saved.cover)
+        val online = song("A").copy(mediaId = 11, artwork = "https://i.ytimg.com/x.jpg")
+        assertEquals("https://i.ytimg.com/x.jpg", online.cover)
+    }
+
+    @Test fun aSongWithNothingToReadFromHasNoCover() {
+        assertEquals(null, song("A").cover)
+    }
+
+    @Test fun aChangedFileGetsANewCoverKey() {
+        val before = song("A").copy(mediaId = 11, modifiedAtMs = 1)
+        val after = song("A").copy(mediaId = 11, modifiedAtMs = 2)
+        assertTrue(before.cover != after.cover)
     }
 }
