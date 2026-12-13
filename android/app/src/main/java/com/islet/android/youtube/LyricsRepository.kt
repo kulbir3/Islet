@@ -140,7 +140,9 @@ class LyricsRepository(context: Context) {
          */
         fun keyFor(artist: String, title: String): String {
             val a = if (SongNames.isUnknown(artist)) "" else SongNames.normalize(SongNames.simplifyArtist(artist))
-            return a + "|" + SongNames.normalize(SongNames.simplifyTitle(title))
+            // A live take or a remix is a different recording, with its own timing
+            val version = LyricsMatcher.versionTag(title).let { if (it.isEmpty()) "" else "|$it" }
+            return a + "|" + SongNames.normalize(SongNames.simplifyTitle(title)) + version
         }
     }
 }

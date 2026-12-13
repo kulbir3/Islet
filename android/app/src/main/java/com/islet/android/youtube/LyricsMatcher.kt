@@ -25,6 +25,9 @@ object LyricsMatcher {
 
     private fun versionsOf(title: String): Set<String> = SongNames.tokens(title).intersect(VERSIONS)
 
+    /** "live", "remix" and so on found in a title, in a fixed order. Empty for a normal studio version. */
+    fun versionTag(title: String): String = versionsOf(title).sorted().joinToString(",")
+
     /** How well [candidate] fits [song], or null if it must not be used. */
     fun score(song: Song, candidate: Candidate): Int? {
         if (!candidate.hasSynced && !candidate.hasPlain) return null

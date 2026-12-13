@@ -87,4 +87,11 @@ class LyricsMatcherTest {
         assertEquals(null, LyricsMatcher.bestIndex(song("Creep"), listOf(result("Karma Police"), result("Creep", artist = "Someone"))))
         assertEquals(null, LyricsMatcher.bestIndex(song("Creep"), emptyList()))
     }
+
+    @Test fun theVersionTagNamesWhatMakesARecordingDifferent() {
+        assertEquals("", LyricsMatcher.versionTag("Creep"))
+        assertEquals("live", LyricsMatcher.versionTag("Creep (Live)"))
+        assertEquals("acoustic,live", LyricsMatcher.versionTag("Creep - Live Acoustic"))
+        assertEquals("", LyricsMatcher.versionTag("Creep (Official Video)"))
+    }
 }
