@@ -13,7 +13,13 @@ data class LyricLine(val timeMs: Long, val text: String)
  * What was found for a song: timed lines, static text, or neither.
  * [failed] means the search could not be made (no connection, a busy server), so "nothing" is not the final answer.
  */
-data class LyricsResult(val synced: List<LyricLine>, val plain: String?, val failed: Boolean = false) {
+data class LyricsResult(
+    val synced: List<LyricLine>,
+    val plain: String?,
+    val failed: Boolean = false,
+    /** When nothing was found: what was searched and why the closest result was not used. For the "no lyrics" screen. */
+    val note: String = ""
+) {
     val isEmpty: Boolean get() = synced.isEmpty() && plain.isNullOrBlank()
 }
 
@@ -35,6 +41,9 @@ object LyricsService {
         val song = LyricsMatcher.Song(title, artist, durationMs / 1000.0)
         var couldNotAsk = false
         var plain: String? = null
+        var searches = 0
+        var seen = 0
+        var closest: LyricsMatcher.Candidate? = null
 
         try {
             // 1. The exact song, by its details
@@ -55,6 +64,7 @@ object LyricsService {
             // 2. Searches, from the exact words to simpler ones. The first good match wins.
             for (query in searchQueries(artist, title)) {
                 val response = call("search?$query")
+                searches++
                 if (response.transient) {
                     couldNotAsk = true
                     continue
@@ -76,6 +86,8 @@ object LyricsService {
                         )
                     }
                 }
+                seen += candidates.size
+                if (closest == null) closest = candidates.firstOrNull { it.hasSynced || it.hasPlain }
                 val best = LyricsMatcher.bestIndex(song, candidates) ?: continue
                 val item = results.getJSONObject(best)
                 val synced = item.text("syncedLyrics")
@@ -85,7 +97,22 @@ object LyricsService {
         } catch (e: Exception) {
             couldNotAsk = true
         }
-        return LyricsResult(emptyList(), plain, failed = plain == null && couldNotAsk)
+        val note = buildString {
+            append("Looked for \"$title\"")
+            if (!SongNames.isUnknown(artist)) append(" by $artist")
+            if (durationMs > 0) append(" (${durationMs / 60000}:${"%02d".format(durationMs / 1000 % 60)})")
+            append(". $searches ${if (searches == 1) "search" else "searches"}, $seen results")
+            val near = closest
+            if (couldNotAsk) {
+                append(". The server could not be reached")
+            } else if (near != null) {
+                val reason = LyricsMatcher.rejectReason(song, near)
+                append(". Closest: \"${near.title}\" by ${near.artist}")
+                if (reason != null) append(", not used: $reason")
+            }
+            append(".")
+        }
+        return LyricsResult(emptyList(), plain, failed = plain == null && couldNotAsk, note = note)
     }
 
     /** The search requests to try, in order. Repeats are left out. */

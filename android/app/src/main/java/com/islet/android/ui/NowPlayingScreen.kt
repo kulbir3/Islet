@@ -83,7 +83,7 @@ import kotlinx.coroutines.delay
 private sealed interface LyricsUi {
     data object Loading : LyricsUi
     data class Loaded(val synced: List<LyricLine>, val plain: String?) : LyricsUi
-    data object None : LyricsUi
+    data class None(val note: String) : LyricsUi
 }
 
 /** The colours of the player, all taken from the cover. */
@@ -155,7 +155,7 @@ private fun NowPlayingContent(
             durationMs = duration.takeIf { it > 0 } ?: now.durationMs,
             force = reload > 0 || override != null
         )
-        value = if (result.isEmpty) LyricsUi.None else LyricsUi.Loaded(result.synced, result.plain)
+        value = if (result.isEmpty) LyricsUi.None(result.note) else LyricsUi.Loaded(result.synced, result.plain)
     }
 
     val asSong = YtSong(now.videoId, now.title, now.artist, now.artworkUrl, duration.coerceAtLeast(now.durationMs))
@@ -439,7 +439,7 @@ private fun LyricsPage(
                     lyrics is LyricsUi.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = colors.light)
                     }
-                    loaded == null -> NoLyrics(onManualSearch, onRetry)
+                    loaded == null -> NoLyrics((lyrics as? LyricsUi.None)?.note.orEmpty(), onManualSearch, onRetry)
                     showStatic -> StaticLyrics(loaded.plain.orEmpty(), onManualSearch)
                     else -> SyncedLyrics(loaded.synced, position + offsetMs, colors, onSeek = { player.seekTo(it - offsetMs) }, onManualSearch = onManualSearch)
                 }
@@ -502,13 +502,17 @@ private fun ModeButton(
 }
 
 @Composable
-private fun NoLyrics(onManualSearch: () -> Unit, onRetry: () -> Unit) {
+private fun NoLyrics(note: String, onManualSearch: () -> Unit, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text("No lyrics found for this song.", color = Color.White.copy(alpha = 0.72f))
+        if (note.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(note, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.5f), textAlign = TextAlign.Center)
+        }
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallPill("Search manually", onManualSearch)

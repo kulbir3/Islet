@@ -20,12 +20,13 @@ object SongNames {
     )
 
     private val EXTRAS = Regex(
-        "\\s*[(\\[][^)\\]]*(official|video|audio|lyric|visuali[sz]er|remaster|hd|4k|mv)[^)\\]]*[)\\]]",
+        "\\s*[(\\[（【][^)\\]）】]*(official|video|audio|lyric|visuali[sz]er|remaster|hd|4k|mv)[^)\\]）】]*[)\\]）】]",
         RegexOption.IGNORE_CASE
     )
 
     private val ARTIST_CUT = Regex("\\s+(feat\\.?|ft\\.?|featuring|with|x)\\s+|\\s*[,;&]\\s*", RegexOption.IGNORE_CASE)
-    private val TITLE_CUT = Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s+|\\s+[(\\[]", RegexOption.IGNORE_CASE)
+    // A bracket cuts the title even without a space before it ("了(插曲)"), and full-width brackets count too
+    private val TITLE_CUT = Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s+|\\s*[(\\[（【《]", RegexOption.IGNORE_CASE)
 
     /** True for a missing artist or one a tag writer left as a placeholder. */
     fun isUnknown(value: String?): Boolean {
@@ -86,7 +87,7 @@ object SongNames {
     /** The shortest sensible title: no track number, cut at " - " or a bracket. For a last-chance search. */
     fun smartTitle(title: String): String {
         val noNumber = title.replace(TRACK_NUMBER, "").trim()
-        val cut = noNumber.split(Regex("\\s+-\\s+|\\s+[(\\[]")).first().trim()
+        val cut = noNumber.split(Regex("\\s+-\\s+|\\s*[(\\[（【《]")).first().trim()
         return if (cut.length >= 2) cut else title.trim()
     }
 
@@ -98,6 +99,10 @@ object SongNames {
         val folder = relativePath?.trim('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: return false
         return normalize(album) == normalize(folder)
     }
+
+    /** True when every letter is Latin. A name in Hangul, Kana or Han is not, so it can't be compared letter by letter with a Latin spelling. */
+    fun isLatin(text: String): Boolean =
+        text.all { !Character.isLetter(it) || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
 
     /** Lower case with only letters and digits left, so "Song (Live)!" and "song live" match. */
     fun normalize(text: String): String = buildString {

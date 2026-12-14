@@ -107,4 +107,32 @@ class SongNamesTest {
         assertFalse(SongNames.isFolderName("Music", null))
         assertFalse(SongNames.isFolderName("Music", ""))
     }
+
+    // ----- Chinese, Japanese and Korean titles
+
+    @Test fun aBracketCutsTheTitleEvenWithNoSpaceBeforeIt() {
+        assertEquals("我有喜欢的人了", SongNames.simplifyTitle("我有喜欢的人了(电视剧《偷偷藏不住》插曲)"))
+        assertEquals("我有喜欢的人了", SongNames.smartTitle("我有喜欢的人了(电视剧《偷偷藏不住》插曲)"))
+    }
+
+    @Test fun fullWidthBracketsCountToo() {
+        assertEquals("夜に駆ける", SongNames.simplifyTitle("夜に駆ける（Official Video）"))
+        assertEquals("夜に駆ける", SongNames.smartTitle("夜に駆ける【TV size】"))
+        assertEquals("Song", SongNames.cleanTitle("Song（Official Video）"))
+    }
+
+    @Test fun theArtistOfAChineseYoutubeTitleIsSplitOff() {
+        val r = SongNames.resolve("赵露思 - 我有喜欢的人了(电视剧《偷偷藏不住》插曲)", "<unknown>", null, null, "x.m4a")
+        assertEquals("赵露思", r.artist)
+        assertEquals("我有喜欢的人了(电视剧《偷偷藏不住》插曲)", r.title)
+    }
+
+    @Test fun latinAndOtherScriptsAreToldApart() {
+        assertTrue(SongNames.isLatin("BOL4"))
+        assertTrue(SongNames.isLatin("Beyoncé"))
+        assertTrue(SongNames.isLatin("TOMIOKA AI 2"))
+        assertFalse(SongNames.isLatin("볼빨간사춘기"))
+        assertFalse(SongNames.isLatin("富岡愛"))
+        assertFalse(SongNames.isLatin("Vaundy ヴァンディ"))
+    }
 }

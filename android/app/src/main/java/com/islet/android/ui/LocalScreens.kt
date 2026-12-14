@@ -36,6 +36,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ import com.islet.android.youtube.LocalArtist
 import com.islet.android.youtube.LocalMusicRepository
 import com.islet.android.youtube.LocalSong
 import com.islet.android.youtube.SongSort
+import com.islet.android.youtube.SortKey
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
 import kotlinx.coroutines.launch
@@ -232,12 +234,25 @@ private fun SongsPanel(
                                 Box {
                                     SoftPill("Sort: ${sort.short}", Icons.AutoMirrored.Rounded.Sort) { sortOpen = true }
                                     DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                                        SongSort.entries.forEach { option ->
+                                        Text("Sort by", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                                        SortKey.entries.forEach { option ->
                                             DropdownMenuItem(
                                                 text = { Text(option.label) },
-                                                trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, contentDescription = "Selected") },
+                                                trailingIcon = { if (option == sort.key) Icon(Icons.Rounded.Check, contentDescription = "Selected") },
                                                 onClick = {
-                                                    vm.setSort(option)
+                                                    vm.setSort(SongSort.of(option, sort.ascending))
+                                                    sortOpen = false
+                                                    scope.launch { listState.scrollToItem(0) }
+                                                }
+                                            )
+                                        }
+                                        HorizontalDivider()
+                                        listOf(true to "Ascending", false to "Descending").forEach { (ascending, label) ->
+                                            DropdownMenuItem(
+                                                text = { Text(label) },
+                                                trailingIcon = { if (ascending == sort.ascending) Icon(Icons.Rounded.Check, contentDescription = "Selected") },
+                                                onClick = {
+                                                    vm.setSort(SongSort.of(sort.key, ascending))
                                                     sortOpen = false
                                                     scope.launch { listState.scrollToItem(0) }
                                                 }

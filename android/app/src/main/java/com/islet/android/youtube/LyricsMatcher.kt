@@ -29,15 +29,24 @@ object LyricsMatcher {
     fun versionTag(title: String): String = versionsOf(title).sorted().joinToString(",")
 
     /** How well [candidate] fits [song], or null if it must not be used. */
-    fun score(song: Song, candidate: Candidate): Int? {
-        if (!candidate.hasSynced && !candidate.hasPlain) return null
-        if (versionsOf(song.title) != versionsOf(candidate.title)) return null
+    fun score(song: Song, candidate: Candidate): Int? = evaluate(song, candidate).score
+
+    /** Why [candidate] was rejected, in words. Null when it fits. */
+    fun rejectReason(song: Song, candidate: Candidate): String? = evaluate(song, candidate).reason
+
+    private class Verdict(val score: Int?, val reason: String?)
+
+    private fun reject(reason: String) = Verdict(null, reason)
+
+    private fun evaluate(song: Song, candidate: Candidate): Verdict {
+        if (!candidate.hasSynced && !candidate.hasPlain) return reject("it has no lyrics")
+        if (versionsOf(song.title) != versionsOf(candidate.title)) return reject("a different version (live, remix, instrumental...)")
 
         val songTitle = SongNames.simplifyTitle(song.title)
         val candidateTitle = SongNames.simplifyTitle(candidate.title)
         val a = SongNames.normalize(songTitle)
         val b = SongNames.normalize(candidateTitle)
-        if (a.isEmpty() || b.isEmpty()) return null
+        if (a.isEmpty() || b.isEmpty()) return reject("no title")
 
         val titleScore = when {
             a == b -> 70
@@ -47,13 +56,16 @@ object LyricsMatcher {
                 val y = SongNames.tokens(candidateTitle)
                 val shared = x.intersect(y).size.toDouble()
                 val all = x.union(y).size.toDouble()
-                if (all > 0 && shared / all >= 0.6) 40 else return null
+                if (all > 0 && shared / all >= 0.6) 40 else return reject("a different title")
             }
         }
 
+        val known = song.durationSec > 0 && candidate.durationSec > 0
+        val diff = if (known) abs(song.durationSec - candidate.durationSec) else 0.0
+
         val artistScore = if (SongNames.isUnknown(song.artist)) {
             // Nothing else confirms the song, so only an exact title is trusted
-            if (titleScore < 70) return null
+            if (titleScore < 70) return reject("the artist is unknown and the title is not exact")
             0
         } else {
             val songArtist = SongNames.simplifyArtist(song.artist)
@@ -61,19 +73,27 @@ object LyricsMatcher {
             val x = SongNames.normalize(songArtist)
             val y = SongNames.normalize(candidate.artist)
             val contained = x.isNotEmpty() && y.isNotEmpty() && (x.contains(y) || y.contains(x))
-            if (sameWords || contained) 30 else return null
+            when {
+                sameWords || contained -> 30
+                // "BOL4" and its Korean name can't be compared letter by letter. When the writing differs, an exact title with
+                // the same length (within three seconds) is accepted. Two Latin names that differ are two artists.
+                SongNames.isLatin(songArtist) != SongNames.isLatin(candidate.artist) &&
+                    titleScore == 70 && known && diff <= 3.0 -> 0
+                else -> return reject("a different artist (\"${candidate.artist}\")")
+            }
         }
 
-        val durationScore = if (song.durationSec > 0 && candidate.durationSec > 0) {
+        val durationScore = if (known) {
             val tolerance = (song.durationSec * 0.03).coerceIn(4.0, 10.0) * (if (candidate.hasSynced) 1.0 else 1.5)
-            val diff = abs(song.durationSec - candidate.durationSec)
-            if (diff > tolerance) return null
+            if (diff > tolerance) {
+                return reject("a different length (${candidate.durationSec.toInt()} s, not ${song.durationSec.toInt()} s)")
+            }
             (tolerance - diff).toInt()
         } else {
             0
         }
 
-        return titleScore + artistScore + durationScore + (if (candidate.hasSynced) 10 else 0)
+        return Verdict(titleScore + artistScore + durationScore + (if (candidate.hasSynced) 10 else 0), null)
     }
 
     /** The index of the best acceptable result, or null if none is good enough. */

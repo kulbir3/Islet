@@ -30,7 +30,7 @@ class LyricsRepository(context: Context) {
     }
 
     /** What is saved on disk for a song. Plain data, so Gson can read it back. */
-    private class Saved(val lines: List<Line>, val plain: String?, val missingAt: Long? = null)
+    private class Saved(val lines: List<Line>, val plain: String?, val missingAt: Long? = null, val method: Int? = null)
     private class Line(val timeMs: Long, val text: String)
 
     /**
@@ -55,8 +55,10 @@ class LyricsRepository(context: Context) {
                         synchronized(memory) { memory[key] = result }
                         return@withLock result
                     }
-                    // Searched before and found nothing: don't ask again for a few days
-                    if (System.currentTimeMillis() - missingAt < MISSING_FOR_MS) return@withLock LyricsResult(emptyList(), null)
+                    // Searched before and found nothing: don't ask again for a few days, unless the search has got better since
+                    if (saved.method == SEARCH_METHOD && System.currentTimeMillis() - missingAt < MISSING_FOR_MS) {
+                        return@withLock LyricsResult(emptyList(), null, note = "Nothing was found when it was last searched.")
+                    }
                 }
             }
 
@@ -80,7 +82,7 @@ class LyricsRepository(context: Context) {
                     synchronized(memory) { memory[key] = result }
                     save(key, Saved(result.synced.map { Line(it.timeMs, it.text) }, result.plain))
                 }
-                !result.failed -> save(key, Saved(emptyList(), null, missingAt = System.currentTimeMillis()))
+                !result.failed -> save(key, Saved(emptyList(), null, missingAt = System.currentTimeMillis(), method = SEARCH_METHOD))
             }
             result
         }
@@ -133,6 +135,9 @@ class LyricsRepository(context: Context) {
 
     companion object {
         private const val MISSING_FOR_MS = 3L * 24 * 60 * 60 * 1000
+
+        /** Raised whenever the search gets better, so songs that had no lyrics are tried again. */
+        private const val SEARCH_METHOD = 2
 
         /**
          * The same song gets the same key wherever it plays from (the lyrics screen, the island,

@@ -54,16 +54,20 @@ class LocalSongsTest {
         assertEquals(listOf("B", "C", "A"), LocalSongs.sort(tied, SongSort.TITLE_AZ).map { it.artist })
     }
 
-    @Test fun sortsByAlbum() {
-        val list = listOf(song("1", album = "Zebra"), song("2", album = "apple"), song("3", album = "Mango"))
-        assertEquals(listOf("2", "3", "1"), titles(LocalSongs.sort(list, SongSort.ALBUM_AZ)))
-        assertEquals(listOf("1", "3", "2"), titles(LocalSongs.sort(list, SongSort.ALBUM_ZA)))
+    @Test fun everyKeyAndOrderIsOneSortOrder() {
+        assertEquals(8, SongSort.entries.size)
+        SortKey.entries.forEach { key ->
+            listOf(true, false).forEach { ascending ->
+                val sort = SongSort.of(key, ascending)
+                assertEquals(key, sort.key)
+                assertEquals(ascending, sort.ascending)
+            }
+        }
     }
 
-    @Test fun theSavedSortOrderIsItsPosition_soNewOnesGoAtTheEnd() {
+    @Test fun theSavedSortOrderIsItsPosition_soTheOldOnesStayWhereTheyAre() {
         assertEquals(0, SongSort.ADDED_NEWEST.ordinal)
         assertEquals(7, SongSort.DURATION_LONG.ordinal)
-        assertEquals(8, SongSort.ALBUM_AZ.ordinal)
     }
 
     @Test fun everySortOrderKeepsEverySong() {

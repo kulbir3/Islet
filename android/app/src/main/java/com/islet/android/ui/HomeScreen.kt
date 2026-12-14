@@ -288,7 +288,7 @@ private fun AlbumRow(albums: List<LocalAlbum>, onOpen: (String) -> Unit) {
         val size = cardSize(maxWidth)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(albums, key = { "al_" + it.name }) { album ->
-                Column(Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(album.name) }) {
+                Column(Modifier.width(size).clickable { onOpen(album.name) }) {
                     Cover(album.cover, size.value.toInt(), RoundedCornerShape(24.dp))
                     Text(
                         album.name,
@@ -317,7 +317,7 @@ private fun ArtistRow(artists: List<LocalArtist>, onOpen: (String) -> Unit) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(artists, key = { "ar_" + it.name }) { artist ->
                 Column(
-                    Modifier.width(size).clip(RoundedCornerShape(24.dp)).clickable { onOpen(artist.name) },
+                    Modifier.width(size).clickable { onOpen(artist.name) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Cover(artist.cover, size.value.toInt(), CircleShape)

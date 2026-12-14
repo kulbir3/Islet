@@ -43,19 +43,28 @@ data class LocalSong(
     }
 }
 
-/** The ways the song list can be ordered. */
-enum class SongSort(val label: String, val short: String) {
-    // New orders go at the end: the chosen one is saved as its position
-    ADDED_NEWEST("Date added: newest first", "Newest"),
-    ADDED_OLDEST("Date added: oldest first", "Oldest"),
-    TITLE_AZ("Title: A to Z", "Title A-Z"),
-    TITLE_ZA("Title: Z to A", "Title Z-A"),
-    ARTIST_AZ("Artist: A to Z", "Artist A-Z"),
-    ARTIST_ZA("Artist: Z to A", "Artist Z-A"),
-    DURATION_SHORT("Duration: shortest first", "Shortest"),
-    DURATION_LONG("Duration: longest first", "Longest"),
-    ALBUM_AZ("Album: A to Z", "Album A-Z"),
-    ALBUM_ZA("Album: Z to A", "Album Z-A")
+/** What the list is sorted by. */
+enum class SortKey(val label: String) {
+    ADDED("Date added"),
+    TITLE("Title"),
+    ARTIST("Artist"),
+    DURATION("Duration")
+}
+
+/** The ways the song list can be ordered: one of four things, ascending or descending. */
+enum class SongSort(val label: String, val short: String, val key: SortKey, val ascending: Boolean) {
+    ADDED_NEWEST("Date added: newest first", "Newest", SortKey.ADDED, false),
+    ADDED_OLDEST("Date added: oldest first", "Oldest", SortKey.ADDED, true),
+    TITLE_AZ("Title: A to Z", "Title A-Z", SortKey.TITLE, true),
+    TITLE_ZA("Title: Z to A", "Title Z-A", SortKey.TITLE, false),
+    ARTIST_AZ("Artist: A to Z", "Artist A-Z", SortKey.ARTIST, true),
+    ARTIST_ZA("Artist: Z to A", "Artist Z-A", SortKey.ARTIST, false),
+    DURATION_SHORT("Duration: shortest first", "Shortest", SortKey.DURATION, true),
+    DURATION_LONG("Duration: longest first", "Longest", SortKey.DURATION, false);
+
+    companion object {
+        fun of(key: SortKey, ascending: Boolean): SongSort = entries.first { it.key == key && it.ascending == ascending }
+    }
 }
 
 /** Identifies the picture inside one song's file. The change time is part of it, so an edited file gets its new cover. */
@@ -88,8 +97,6 @@ object LocalSongs {
             SongSort.ARTIST_ZA -> compareByDescending(byText) { it.artistLabel }
             SongSort.DURATION_SHORT -> compareBy<LocalSong> { it.durationMs }
             SongSort.DURATION_LONG -> compareByDescending<LocalSong> { it.durationMs }
-            SongSort.ALBUM_AZ -> compareBy(byText) { it.albumLabel }
-            SongSort.ALBUM_ZA -> compareByDescending(byText) { it.albumLabel }
         }
         return songs.sortedWith(order.then(newestFirst))
     }

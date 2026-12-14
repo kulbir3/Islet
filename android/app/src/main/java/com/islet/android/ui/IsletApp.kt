@@ -117,6 +117,7 @@ fun IsletApp() {
     Box(Modifier.fillMaxSize().background(IsletColors.Midnight)) {
         Scaffold(
             containerColor = Color.Transparent,
+            contentColor = IsletColors.Text,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
