@@ -90,6 +90,10 @@ uninstall the old version before installing a new one.
 - **Licence.** There is no licence file in this repo yet. NewPipeExtractor is GPL-3.0, so if you pass on a build of the Android app you need to follow the GPL-3.0 terms. The Lexend font is under the SIL Open Font License (see [`android/LICENSES`](android/LICENSES)).
 - **Not done yet.** The bars on the island are animated, not tied to the real audio. The Mac app does not see web players. Most of the Windows extras (timer, file shelf, clipboard and so on) are not here.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, project layout, test commands, and pull request expectations.
+
 ## Thanks
 
 - [Islet for Windows](https://github.com/Prathambist/Islet) by Prathambist, for the island and its themes
