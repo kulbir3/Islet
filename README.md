@@ -4,6 +4,11 @@
 
 <p align="center">A Dynamic Island for your music, on Android and Mac.</p>
 
+<p align="center">
+  <a href="https://github.com/kulbir3/Islet/actions/workflows/android.yml"><img src="https://github.com/kulbir3/Islet/actions/workflows/android.yml/badge.svg" alt="Android build"></a>
+  <a href="https://github.com/kulbir3/Islet/actions/workflows/macos.yml"><img src="https://github.com/kulbir3/Islet/actions/workflows/macos.yml/badge.svg" alt="macOS build"></a>
+</p>
+
 Islet puts a small black pill at the top of the screen while music plays. Tap it and it opens into a
 player with the cover, the title, synced lyrics, a seek bar and the play, skip and previous buttons.
 It works with whatever you already listen to, and it has four looks: Midnight, Graphite, Album tint and Glass.
