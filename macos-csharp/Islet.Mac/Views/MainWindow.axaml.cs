@@ -66,10 +66,10 @@ public partial class MainWindow : Window
         var sidebar = new StackPanel { Spacing = 7, Margin = new Thickness(18, 22) };
         sidebar.Children.Add(new TextBlock { Text = "ISLET", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Brush("#AAB4C8"), LetterSpacing = 4, Margin = new Thickness(12, 8, 0, 3) });
         sidebar.Children.Add(new TextBlock { Text = "Your Mac, at a glance.", FontSize = 12, Foreground = Brush("#667187"), Margin = new Thickness(12, 0, 0, 22) });
-        foreach (var item in new[] { ("⌂", "Overview"), ("♫", "Now Playing"), ("▤", "Listening Stats"), ("◷", "Timer & Focus"), ("▣", "Clipboard"), ("▧", "File Shelf"), ("◉", "Colour Studio"), ("▦", "System"), ("⚙", "Settings") })
+        foreach (var item in new[] { ("⌂", "Overview"), ("♫", "Now Playing"), ("▤", "Listening Stats"), ("◷", "Timer & Focus"), ("▣", "Clipboard"), ("▧", "File Shelf"), ("◉", "Colour Studio"), ("▦", "System"), ("✦", "Mac Features"), ("⚙", "Settings") })
         {
             var button = new Button { Content = $"{item.Item1}    {item.Item2}", HorizontalContentAlignment = HorizontalAlignment.Left, Background = Brush("#141822"), Foreground = Brush("#D8DEEA"), Padding = new Thickness(14, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
-            button.Click += (_, _) => OpenPage(item.Item2);
+            button.Click += (_, _) => { if (item.Item2 == "Mac Features") new MacFeaturesWindow().Show(this); else OpenPage(item.Item2); };
             sidebar.Children.Add(button);
         }
         sidebar.Children.Add(new Border { Height = 1, Background = Brush("#282E3B"), Margin = new Thickness(4, 18) });
