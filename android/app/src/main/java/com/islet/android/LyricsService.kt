@@ -128,8 +128,12 @@ object LyricsService {
             add("q" to "$artist $title")
             add("track_name" to SongNames.simplifyTitle(title), "artist_name" to SongNames.simplifyArtist(artist))
         }
+        // Try the full title without artist tags too. PixelPlay uses this as a fallback for
+        // inconsistent artist metadata and featured-artist credits.
+        add("track_name" to title)
+        add("q" to title)
         add("track_name" to SongNames.smartTitle(title), *(if (known) arrayOf("artist_name" to SongNames.simplifyArtist(artist)) else emptyArray<Pair<String, String>>()))
-        // A last try with the title alone. The matcher still has to agree on title and length.
+        // A last try with the shortest sensible title. The matcher still checks title and runtime.
         add("track_name" to SongNames.smartTitle(title))
         return queries.toList()
     }
