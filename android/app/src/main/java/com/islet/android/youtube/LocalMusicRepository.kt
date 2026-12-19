@@ -151,6 +151,32 @@ class LocalMusicRepository(
             putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_EXCLUDE)
         }
 
+        val genresByMediaId = HashMap<Long, MutableList<String>>()
+        runCatching {
+            val genreUri = MediaStore.Audio.Genres.getContentUri("external")
+            context.contentResolver.query(
+                genreUri,
+                arrayOf(MediaStore.Audio.Genres._ID, MediaStore.Audio.Genres.NAME),
+                null, null, null
+            )?.use { genresCursor ->
+                while (genresCursor.moveToNext()) {
+                    val genreId = genresCursor.getLong(0)
+                    val genreName = genresCursor.getString(1)?.trim().orEmpty()
+                    if (genreName.isBlank()) continue
+                    val membersUri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+                    context.contentResolver.query(
+                        membersUri,
+                        arrayOf(MediaStore.Audio.Media._ID),
+                        null, null, null
+                    )?.use { members ->
+                        while (members.moveToNext()) {
+                            genresByMediaId.getOrPut(members.getLong(0)) { mutableListOf() }.add(genreName)
+                        }
+                    }
+                }
+            }
+        }.onFailure { Timber.w(it, "Could not read music genres") }
+
         val songs = ArrayList<LocalSong>()
         context.contentResolver.query(collection, projection, args, null)?.use { cursor ->
             while (cursor.moveToNext()) {
@@ -177,7 +203,9 @@ class LocalMusicRepository(
                     videoId = record?.videoId,
                     artwork = saved,
                     mediaId = id,
-                    modifiedAtMs = modified
+                    modifiedAtMs = modified,
+                    folderPath = cursor.getString(8).orEmpty(),
+                    genres = genresByMediaId[id].orEmpty().distinct()
                 )
             }
         }
