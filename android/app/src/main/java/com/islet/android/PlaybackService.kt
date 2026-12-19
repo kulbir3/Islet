@@ -42,7 +42,7 @@ class PlaybackService : MediaSessionService() {
             val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
             val player = session?.player
             player?.setPlaybackSpeed(prefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
-            replayGainMultiplier = com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this, currentReplayGainValues)
+            replayGainMultiplier = com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, currentReplayGainValues)
             if (!prefs.getBoolean("fade_enabled", false) && player != null) player.volume = replayGainMultiplier
         }
     }
