@@ -1,6 +1,7 @@
 package com.islet.android.ui
 
 import android.content.Intent
+import android.net.Uri
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -202,6 +203,7 @@ internal fun SongRow(
     val context = LocalContext.current
     val player = remember(context) { YoutubeServices.get(context).player }
     var menuOpen by remember(song.videoId) { mutableStateOf(false) }
+    var showInfo by remember(song.videoId) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
@@ -246,6 +248,11 @@ internal fun SongRow(
                 DropdownMenuItem(text = { Text("Play next") }, onClick = { menuOpen = false; player.playNext(song) })
                 DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menuOpen = false; player.addToQueue(song) })
                 DropdownMenuItem(text = { Text("Download") }, onClick = { menuOpen = false; onDownload() })
+                DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
+                    menuOpen = false
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${song.videoId}")))
+                })
+                DropdownMenuItem(text = { Text("Song info") }, onClick = { menuOpen = false; showInfo = true })
                 DropdownMenuItem(text = { Text("Share") }, onClick = {
                     menuOpen = false
                     val share = Intent(Intent.ACTION_SEND).apply {
@@ -260,6 +267,15 @@ internal fun SongRow(
             Spacer(Modifier.size(6.dp))
             it()
         }
+    }
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            containerColor = IsletColors.Card,
+            title = { Text(song.title) },
+            text = { Text("Artist: ${song.artist}\nDuration: ${formatDuration(song.durationMs) ?: "Unknown"}\nYouTube ID: ${song.videoId}") },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Close") } }
+        )
     }
 }
 
