@@ -1,6 +1,7 @@
 package com.islet.android.ui
 
 import android.content.Intent
+import android.net.Uri
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Badge
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -44,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -411,6 +414,7 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
     val player = remember(context) { YoutubeServices.get(context).player }
     val yt = song.videoId?.let { YtSong(it, song.title, song.artist, song.artwork?.takeIf { a -> a.startsWith("http") }, song.durationMs) }
     var open by remember { mutableStateOf(false) }
+    var showInfo by remember(song.key) { mutableStateOf(false) }
     Box {
         CircleButton(onClick = { open = true }, size = size.dp) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(20.dp))
@@ -429,6 +433,13 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
                 enabled = yt != null,
                 onClick = { open = false; yt?.let(onAddToPlaylist) }
             )
+            if (yt != null) {
+                DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
+                    open = false
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${yt.videoId}")))
+                })
+            }
+            DropdownMenuItem(text = { Text("Song info") }, onClick = { open = false; showInfo = true })
             DropdownMenuItem(text = { Text("Share") }, onClick = {
                 open = false
                 val share = Intent(Intent.ACTION_SEND).apply {
