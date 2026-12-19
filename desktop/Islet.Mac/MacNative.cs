@@ -9,16 +9,6 @@ namespace Islet.Mac
     /// </summary>
     public static class MacNative
     {
-        const string ObjC = "/usr/lib/libobjc.dylib";
-
-        [DllImport(ObjC)] static extern IntPtr objc_getClass(string name);
-        [DllImport(ObjC)] static extern IntPtr sel_registerName(string name);
-        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern IntPtr Send(IntPtr receiver, IntPtr selector);
-        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern byte SendLongReturnsBool(IntPtr receiver, IntPtr selector, long value);
-        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern void SendLong(IntPtr receiver, IntPtr selector, long value);
-        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern void SendBool(IntPtr receiver, IntPtr selector, byte value);
-        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern double SendReturnsDouble(IntPtr receiver, IntPtr selector);
-
         // NSApplicationActivationPolicyAccessory: no Dock icon, no menu bar of its own
         const long AccessoryPolicy = 1;
 
@@ -34,8 +24,8 @@ namespace Islet.Mac
             if (!OperatingSystem.IsMacOS())
                 return;
 
-            IntPtr app = Send(objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
-            SendLongReturnsBool(app, sel_registerName("setActivationPolicy:"), AccessoryPolicy);
+            IntPtr app = Objc.Send(Objc.Class("NSApplication"), Objc.Sel("sharedApplication"));
+            Objc.SendLongReturnsBool(app, Objc.Sel("setActivationPolicy:"), AccessoryPolicy);
         }
 
         /// <summary>Makes a window (the pointer Avalonia gives for it) float above the menu bar, on every Space.</summary>
@@ -44,10 +34,10 @@ namespace Islet.Mac
             if (!OperatingSystem.IsMacOS() || nsWindow == IntPtr.Zero)
                 return;
 
-            SendLong(nsWindow, sel_registerName("setLevel:"), StatusWindowLevel);
-            SendLong(nsWindow, sel_registerName("setCollectionBehavior:"), IslandBehaviour);
-            SendBool(nsWindow, sel_registerName("setHidesOnDeactivate:"), 0);
-            SendBool(nsWindow, sel_registerName("setHasShadow:"), 0);
+            Objc.SendLong(nsWindow, Objc.Sel("setLevel:"), StatusWindowLevel);
+            Objc.SendLong(nsWindow, Objc.Sel("setCollectionBehavior:"), IslandBehaviour);
+            Objc.SendBool(nsWindow, Objc.Sel("setHidesOnDeactivate:"), 0);
+            Objc.SendBool(nsWindow, Objc.Sel("setHasShadow:"), 0);
         }
 
         /// <summary>How tall the menu bar is. Macs with a notch have a taller one (about 37 points; others 24).</summary>
@@ -58,8 +48,8 @@ namespace Islet.Mac
 
             try
             {
-                IntPtr bar = Send(objc_getClass("NSStatusBar"), sel_registerName("systemStatusBar"));
-                double thickness = SendReturnsDouble(bar, sel_registerName("thickness"));
+                IntPtr bar = Objc.Send(Objc.Class("NSStatusBar"), Objc.Sel("systemStatusBar"));
+                double thickness = Objc.SendReturnsDouble(bar, Objc.Sel("thickness"));
                 return thickness > 0 ? thickness : 24;
             }
             catch
