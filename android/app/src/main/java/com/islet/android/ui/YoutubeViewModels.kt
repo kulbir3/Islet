@@ -183,6 +183,8 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     private val services = YoutubeServices.get(app)
 
     val playlists: StateFlow<List<Playlist>> = services.playlists.playlists
+    val favorites: StateFlow<List<YtSong>> = services.favorites.songs
+    fun toggleFavorite(song: YtSong): Boolean = services.favorites.toggle(song)
 
     /** Loading, the songs saved on this phone, or an error. */
     val local: StateFlow<LocalMusicRepository.State> = services.localMusic.state
