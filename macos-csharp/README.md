@@ -1,48 +1,43 @@
-# Islet for macOS (C#)
+# Islet for macOS — C# desktop edition
 
-This is the native desktop port of Islet, built with C# and Avalonia UI. It is kept separate from the Android and Swift implementations.
+The C# edition is a separate Avalonia desktop app. It does not replace the Android app or the existing Swift macOS target.
 
 ## Requirements
-
-- macOS 13 or later
+- macOS 13+
 - .NET 10 SDK
 - Xcode Command Line Tools
 
 ## Run
-
-From this directory:
+From the repository root:
 
 ```bash
+cd macos-csharp
 dotnet restore Islet.Mac/Islet.Mac.csproj
 dotnet run --project Islet.Mac/Islet.Mac.csproj
 ```
 
-## Current implementation
+## Implemented in this branch
+- Avalonia desktop window with Overview, Now Playing, Listening Stats, Timer & Focus, Clipboard, File Shelf, Colour Studio and Settings pages.
+- Apple Music and Spotify control/query through macOS AppleScript.
+- Floating, always-on-top Dynamic Island window.
+- Synced lyric lookup from LRCLIB with a local cache.
+- Local listening history and CSV export.
+- Countdown/focus timer with macOS notification.
+- Clipboard capture-on-demand and copy-back through pbpaste/pbcopy.
+- File shelf that copies selected files into Islet's application data folder.
+- Colour palette and saved accent preference.
+- Launch-at-login LaunchAgent plist support.
 
-- Avalonia desktop application shell and dark theme
-- Desktop navigation and Dynamic Island preview
-- Initial Apple Music play/pause and next-track bridge through macOS AppleScript
+## Build a local app bundle
+```bash
+dotnet publish Islet.Mac/Islet.Mac.csproj -c Release -r osx-arm64 --self-contained true
+```
+For Intel Macs use `osx-x64`. The publish output is a native .NET app directory; wrap it in a signed/notarized .app bundle before distributing it to other Macs.
 
-## Porting approach
+## macOS permissions
+The first AppleScript action may prompt for Automation permission. Clipboard access uses the macOS pasteboard command-line tools. Islet only captures clipboard text when the user presses **Capture current clipboard**; it does not silently monitor the clipboard. Launch-at-login writes `~/Library/LaunchAgents/com.islet.mac.plist`.
 
-The Windows edition uses WPF, WinForms, Windows notifications, taskbar integration, system watchers and Windows-specific APIs. Those APIs cannot be reused as-is on macOS. Features are being moved into shared C# services with macOS implementations behind platform interfaces.
+## Platform notes and limits
+The Windows edition contains Windows-only integrations (taskbar embedding, Windows notification interception, privacy watchers, file-lock inspection, device battery watchers and Windows shell hooks). Those APIs cannot be copied to macOS. This port provides macOS equivalents where practical; some system-wide features need separate native entitlements or APIs. Album artwork retrieval, word-level lyrics, audio visualization, screenshot interception, brightness control, and a native menu-bar status item are not claimed as complete in this first functional desktop pass.
 
-The port will preserve the PC edition's feature set where macOS allows equivalent behaviour. Windows-only integrations (for example, Windows taskbar embedding and Windows file-lock inspection) need a macOS-native design rather than a line-for-line translation.
-
-## Feature parity checklist
-
-- [x] Desktop app foundation and navigation
-- [x] Initial Apple Music controls
-- [ ] System-wide Now Playing and media controls
-- [ ] Dynamic Island positioning, expansion and animations
-- [ ] Artwork lookup, palette extraction and synced lyrics
-- [ ] Listening statistics and recap
-- [ ] Audio visualizer and screensaver
-- [ ] macOS notifications and privacy indicators
-- [ ] Volume and display brightness controls
-- [ ] Timer and focus sessions
-- [ ] File shelf and screenshot intake
-- [ ] Clipboard history with secure local storage
-- [ ] Colour picker
-- [ ] Settings, themes and performance profiles
-- [ ] Menu bar integration and launch at login
+All user data is stored locally in the Islet application data folder. Lyrics are cached locally after a successful lookup.

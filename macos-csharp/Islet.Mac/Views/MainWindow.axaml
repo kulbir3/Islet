@@ -1,79 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Islet.Mac.Views.MainWindow"
-        Width="920" Height="650" MinWidth="760" MinHeight="540"
-        Title="Islet" Background="#090A0D"
+        Width="1120" Height="760" MinWidth="900" MinHeight="620"
+        Title="Islet" Background="#090A0F"
         WindowStartupLocation="CenterScreen">
-  <Grid RowDefinitions="Auto,*" Margin="28">
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,24">
-      <StackPanel Spacing="4">
-        <TextBlock Text="ISLET" FontSize="13" FontWeight="Bold" LetterSpacing="3" Foreground="#A8B0C0"/>
-        <TextBlock Text="Your Mac, at a glance." FontSize="25" FontWeight="SemiBold" Foreground="#F5F7FA"/>
-      </StackPanel>
-      <Border Grid.Column="1" Background="#171A22" CornerRadius="18" Padding="14,8" VerticalAlignment="Center">
-        <TextBlock Text="macOS edition" Foreground="#B7C4D8" FontSize="12"/>
-      </Border>
-    </Grid>
-
-    <Grid Grid.Row="1" ColumnDefinitions="220,*" ColumnSpacing="22">
-      <Border Background="#11141B" CornerRadius="22" Padding="12">
-        <StackPanel Spacing="7">
-          <Button Classes="nav" Content="⌂   Overview" Click="Overview_Click"/>
-          <Button Classes="nav" Content="♫   Now Playing" Click="NowPlaying_Click"/>
-          <Button Classes="nav" Content="▤   Listening Stats" Click="Stats_Click"/>
-          <Button Classes="nav" Content="◷   Timer &amp; Focus" Click="Timer_Click"/>
-          <Button Classes="nav" Content="▣   Clipboard" Click="Clipboard_Click"/>
-          <Button Classes="nav" Content="⚙   Settings" Click="Settings_Click"/>
-          <Border Height="1" Background="#292E39" Margin="4,16"/>
-          <TextBlock Text="PORT STATUS" FontSize="10" FontWeight="Bold" Foreground="#737F92" Margin="8,0,0,4"/>
-          <TextBlock Text="Core interface" Foreground="#8FE0B2" FontSize="12" Margin="8,0"/>
-          <TextBlock Text="macOS integrations" Foreground="#F2C879" FontSize="12" Margin="8,0"/>
-        </StackPanel>
-      </Border>
-
-      <ScrollViewer Grid.Column="1">
-        <StackPanel Spacing="18">
-          <Border Background="#11141B" CornerRadius="24" Padding="24">
-            <StackPanel Spacing="16">
-              <TextBlock Text="Dynamic Island" FontSize="18" FontWeight="SemiBold" Foreground="#F5F7FA"/>
-              <Border Background="#030405" CornerRadius="30" Padding="24,16" HorizontalAlignment="Stretch">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                  <Border Width="42" Height="42" CornerRadius="12" Background="#252A35">
-                    <TextBlock Text="♫" FontSize="22" Foreground="#E9EDF5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                    <TextBlock Text="Islet is ready" Foreground="White" FontWeight="SemiBold"/>
-                    <TextBlock Text="Connect a supported music player" Foreground="#8993A4" FontSize="12"/>
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Text="●" Foreground="#79D6A2" VerticalAlignment="Center"/>
-                </Grid>
-              </Border>
-              <TextBlock Text="The desktop interface is in place. Native macOS services are being connected feature by feature." TextWrapping="Wrap" Foreground="#9AA4B5" FontSize="13"/>
-            </StackPanel>
-          </Border>
-
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
-            <Border Background="#11141B" CornerRadius="20" Padding="20">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Music controls" Foreground="#F5F7FA" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="Control the Music app on this Mac." Foreground="#929CAD" FontSize="12" TextWrapping="Wrap"/>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="▶ / Ⅱ" Click="PlayPause_Click"/>
-                  <Button Content="Next  ↠" Click="Next_Click"/>
-                </StackPanel>
-                <TextBlock x:Name="StatusText" Text="Waiting for an action" Foreground="#79D6A2" FontSize="11" TextWrapping="Wrap"/>
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Background="#11141B" CornerRadius="20" Padding="20">
-              <StackPanel Spacing="10">
-                <TextBlock Text="Mac features" Foreground="#F5F7FA" FontSize="16" FontWeight="SemiBold"/>
-                <TextBlock Text="Menu bar, notifications, media keys, clipboard and system controls will use native macOS APIs." Foreground="#929CAD" FontSize="12" TextWrapping="Wrap"/>
-                <TextBlock Text="Designed for Apple silicon and Intel Macs." Foreground="#79D6A2" FontSize="11"/>
-              </StackPanel>
-            </Border>
-          </Grid>
-        </StackPanel>
-      </ScrollViewer>
-    </Grid>
-  </Grid>
+  <Grid x:Name="Root"/>
 </Window>

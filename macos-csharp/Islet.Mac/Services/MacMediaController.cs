@@ -1,41 +1,81 @@
-using System.Diagnostics;
+using System.Text.Json;
 
 namespace Islet.Mac.Services;
 
-/// <summary>
-/// Initial macOS media bridge. Uses AppleScript to control the Music app.
-/// This is deliberately isolated so a future system-wide media-session
-/// implementation can replace it without changing the UI.
-/// </summary>
+public sealed record NowPlayingInfo(
+    string Player, string Title, string Artist, string Album,
+    bool IsPlaying, double PositionSeconds, double DurationSeconds)
+{
+    public static NowPlayingInfo Empty => new("None", "Nothing playing", "Open Music or Spotify", "", false, 0, 0);
+    public bool HasTrack => !string.IsNullOrWhiteSpace(Title) && Title != "Nothing playing";
+}
+
 public sealed class MacMediaController
 {
-    public Task PlayPauseAsync() => RunMusicScriptAsync("tell application \"Music\" to playpause");
-    public Task NextAsync() => RunMusicScriptAsync("tell application \"Music\" to next track");
+    private const string MusicQuery = """
+        tell application "Music"
+          if it is running then
+            if player state is stopped then return "STOPPED"
+            set t to current track
+            return (name of t) & tab & (artist of t) & tab & (album of t) & tab & (player state as text) & tab & (player position as text) & tab & (duration of t as text)
+          end if
+          return "STOPPED"
+        end tell
+        """;
 
-    private static async Task RunMusicScriptAsync(string script)
+    private const string SpotifyQuery = """
+        tell application "Spotify"
+          if it is running then
+            if player state is stopped then return "STOPPED"
+            set t to current track
+            return (name of t) & tab & (artist of t) & tab & (album of t) & tab & (player state as text) & tab & (player position as text) & tab & (duration of t as text)
+          end if
+          return "STOPPED"
+        end tell
+        """;
+
+    public async Task<NowPlayingInfo> GetNowPlayingAsync()
     {
-        if (!OperatingSystem.IsMacOS())
-            throw new PlatformNotSupportedException("This media bridge is available on macOS only.");
-
-        var start = new ProcessStartInfo
+        foreach (var app in new[] { ("Spotify", SpotifyQuery), ("Music", MusicQuery) })
         {
-            FileName = "/usr/bin/osascript",
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            UseShellExecute = false
-        };
-        start.ArgumentList.Add("-e");
-        start.ArgumentList.Add(script);
-
-        using var process = Process.Start(start)
-            ?? throw new InvalidOperationException("Could not start AppleScript.");
-
-        var errorTask = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var error = await errorTask;
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException(string.IsNullOrWhiteSpace(error)
-                ? "Apple Music did not accept the command."
-                : error.Trim());
+            try
+            {
+                var raw = await MacProcess.AppleScriptAsync(app.Item2);
+                if (string.IsNullOrWhiteSpace(raw) || raw == "STOPPED") continue;
+                var p = raw.Split('\t');
+                if (p.Length < 6) continue;
+                return new NowPlayingInfo(app.Item1, p[0], p[1], p[2],
+                    p[3].Contains("playing", StringComparison.OrdinalIgnoreCase),
+                    Parse(p[4]), Parse(p[5]));
+            }
+            catch { /* The other player may still be available. */ }
+        }
+        return NowPlayingInfo.Empty;
     }
+
+    public Task PlayPauseAsync(string player) => ControlAsync(player, "playpause");
+    public Task NextAsync(string player) => ControlAsync(player, "next track");
+    public Task PreviousAsync(string player) => ControlAsync(player, "previous track");
+
+    private static Task ControlAsync(string player, string command)
+    {
+        var app = player == "Spotify" ? "Spotify" : "Music";
+        return MacProcess.AppleScriptAsync($"tell application \"{app}\" to {command}");
+    }
+
+    public async Task SetVolumeAsync(int volume)
+    {
+        volume = Math.Clamp(volume, 0, 100);
+        await MacProcess.AppleScriptAsync($"set volume output volume {volume}");
+    }
+
+    public async Task<int> GetVolumeAsync()
+    {
+        var value = await MacProcess.AppleScriptAsync("output volume of (get volume settings)");
+        return int.TryParse(value, out var volume) ? volume : 50;
+    }
+
+    private static double Parse(string value) =>
+        double.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : 0;
 }
