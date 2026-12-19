@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -30,6 +31,7 @@ public partial class MainWindow : Window
     private DateTime? _timerEnds;
     private int _timerSeconds;
     private TextBlock? _status;
+    private TextBlock? _headerDate;
     private TextBlock? _previewTitle;
     private TextBlock? _previewArtist;
     private TextBlock? _overlayTitle;
@@ -88,6 +90,7 @@ public partial class MainWindow : Window
         top.Children.Add(titleStack);
         var date = new TextBlock { Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm"), Foreground = Brush("#9CA7BA"), VerticalAlignment = VerticalAlignment.Center };
         date.Name = "HeaderDate";
+        _headerDate = date;
         Grid.SetColumn(date, 1); top.Children.Add(date);
         right.Children.Add(top);
 
@@ -549,7 +552,7 @@ public partial class MainWindow : Window
     {
         if (FindDateText() is { } date) date.Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm");
     }
-    private TextBlock? FindDateText() => this.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(x => x.Name == "HeaderDate");
+    private TextBlock? FindDateText() => _headerDate;
 
     private void ExportStats()
     {
