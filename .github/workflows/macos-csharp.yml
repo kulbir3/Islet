@@ -1,7 +1,17 @@
-name: macOS C# build
+name: Build Islet for macOS
 
 on:
   workflow_dispatch:
+    inputs:
+      architecture:
+        description: "Which Mac architecture should be built?"
+        required: true
+        type: choice
+        options:
+          - both
+          - arm64
+          - x64
+        default: both
   push:
     branches: [islet-mac]
     paths:
@@ -13,15 +23,90 @@ on:
       - "macos-csharp/**"
       - ".github/workflows/macos-csharp.yml"
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build macOS ${{ matrix.arch }}
     runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            rid: osx-arm64
+          - arch: x64
+            rid: osx-x64
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Skip unselected architecture
+        if: github.event_name == 'workflow_dispatch' && inputs.architecture != 'both' && inputs.architecture != matrix.arch
+        run: echo "Skipping ${{ matrix.arch }} build."
+
+      - name: Check out repository
+        if: github.event_name != 'workflow_dispatch' || inputs.architecture == 'both' || inputs.architecture == matrix.arch
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        if: github.event_name != 'workflow_dispatch' || inputs.architecture == 'both' || inputs.architecture == matrix.arch
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+
       - name: Restore
+        if: github.event_name != 'workflow_dispatch' || inputs.architecture == 'both' || inputs.architecture == matrix.arch
         run: dotnet restore macos-csharp/Islet.Mac/Islet.Mac.csproj
-      - name: Build
-        run: dotnet build macos-csharp/Islet.Mac/Islet.Mac.csproj -c Release --no-restore
+
+      - name: Build and publish
+        if: github.event_name != 'workflow_dispatch' || inputs.architecture == 'both' || inputs.architecture == matrix.arch
+        shell: bash
+        run: |
+          set -euo pipefail
+          RID="${{ matrix.rid }}"
+          ROOT="$GITHUB_WORKSPACE/macos-csharp"
+          APP="$ROOT/build/Islet.app"
+          PUBLISH="$ROOT/build/publish"
+
+          rm -rf "$APP" "$PUBLISH"
+          mkdir -p "$APP/Contents/MacOS"
+
+          dotnet publish "$ROOT/Islet.Mac/Islet.Mac.csproj" \
+            --configuration Release \
+            --runtime "$RID" \
+            --self-contained true \
+            -p:UseAppHost=true \
+            --output "$PUBLISH"
+
+          cp -R "$PUBLISH/." "$APP/Contents/MacOS/"
+
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Islet</string>
+            <key>CFBundleDisplayName</key><string>Islet</string>
+            <key>CFBundleIdentifier</key><string>com.islet.mac</string>
+            <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
+            <key>CFBundleShortVersionString</key><string>1.0.${{ github.run_number }}</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleExecutable</key><string>Islet</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSAppleEventsUsageDescription</key><string>Islet uses Apple Events to read and control supported music players.</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+          </dict>
+          </plist>
+          PLIST
+
+          chmod +x "$APP/Contents/MacOS/Islet"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ROOT/build/Islet-macOS-$RID.zip"
+
+      - name: Upload downloadable app
+        if: github.event_name != 'workflow_dispatch' || inputs.architecture == 'both' || inputs.architecture == matrix.arch
+        uses: actions/upload-artifact@v4
+        with:
+          name: Islet-macOS-${{ matrix.rid }}
+          path: macos-csharp/build/Islet-macOS-${{ matrix.rid }}.zip
+          if-no-files-found: error
+          retention-days: 30
