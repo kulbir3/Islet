@@ -174,6 +174,30 @@ class PlayerConnection(private val context: Context) {
     /** Adds a song to the end of the current queue. */
     fun addToQueue(song: YtSong) = withController { c -> c.addMediaItem(queueItem(song)) }
 
+    fun playNextLocal(song: LocalSong) = withController { c ->
+        val index = if (c.currentMediaItemIndex >= 0) c.currentMediaItemIndex + 1 else 0
+        c.addMediaItem(index.coerceAtMost(c.mediaItemCount), localQueueItem(song))
+    }
+
+    fun addLocalToQueue(song: LocalSong) = withController { c -> c.addMediaItem(localQueueItem(song)) }
+
+    private fun localQueueItem(song: LocalSong): MediaItem {
+        val artwork = song.artwork?.let { if (it.startsWith("http")) Uri.parse(it) else Uri.fromFile(java.io.File(it)) }
+        return MediaItem.Builder()
+            .setMediaId(song.key)
+            .setUri(Uri.parse(song.uri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.title)
+                    .setArtist(song.artist)
+                    .setAlbumTitle(song.album)
+                    .setArtworkUri(artwork)
+                    .setDurationMs(song.durationMs.takeIf { it > 0 })
+                    .build()
+            )
+            .build()
+    }
+
     private fun queueItem(song: YtSong): MediaItem {
         val file = YoutubeServices.get(context).store.get(song.videoId)
             ?.takeIf { it.state == DownloadState.DONE }?.fileUri
