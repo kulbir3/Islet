@@ -378,6 +378,39 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 )
             }
         }
+        item(key = "transitions") {
+            val transitionPrefs = remember(context) {
+                context.getSharedPreferences("islet_playback", android.content.Context.MODE_PRIVATE)
+            }
+            var fadeEnabled by remember { mutableStateOf(transitionPrefs.getBoolean("fade_enabled", false)) }
+            var fadeDuration by remember { mutableIntStateOf(transitionPrefs.getInt("fade_duration_ms", 2500)) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Track transitions", style = MaterialTheme.typography.titleMedium)
+                        Text("Fade out the current song and fade in the next one.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = fadeEnabled, onCheckedChange = {
+                        fadeEnabled = it
+                        transitionPrefs.edit().putBoolean("fade_enabled", it).apply()
+                    })
+                }
+                Text("Fade duration: ${"%.1f".format(fadeDuration / 1000f)} seconds", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = fadeDuration.toFloat(),
+                    onValueChange = {
+                        fadeDuration = it.toInt()
+                        transitionPrefs.edit().putInt("fade_duration_ms", fadeDuration).apply()
+                    },
+                    valueRange = 250f..8000f,
+                    enabled = fadeEnabled
+                )
+                Text("This is a fade transition, not overlapping playback.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         item(key = "lyrics_prefetch") {
 
             Row(
