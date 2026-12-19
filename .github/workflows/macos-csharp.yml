@@ -1,6 +1,7 @@
 name: macOS C# build
 
 on:
+  workflow_dispatch:
   push:
     branches: [islet-mac]
     paths:
