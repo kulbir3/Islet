@@ -79,6 +79,9 @@ object LyricsMatcher {
                 // the same length (within three seconds) is accepted. Two Latin names that differ are two artists.
                 SongNames.isLatin(songArtist) != SongNames.isLatin(candidate.artist) &&
                     titleScore == 70 && known && diff <= 3.0 -> 0
+                // Some LRCLIB entries use a featured artist or an alternate romanisation.
+                // An exact title and virtually identical runtime are a safe fallback.
+                titleScore == 70 && known && diff <= 2.0 -> 0
                 else -> return reject("a different artist (\"${candidate.artist}\")")
             }
         }
