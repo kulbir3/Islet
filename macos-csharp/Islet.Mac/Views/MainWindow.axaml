@@ -1,8 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Islet.Mac.Views.MainWindow"
-        Width="1120" Height="760" MinWidth="900" MinHeight="620"
-        Title="Islet" Background="#090A0F"
+        Width="1280" Height="820" MinWidth="1040" MinHeight="700"
+        Title="Islet — Desktop" Background="#090A0F"
         WindowStartupLocation="CenterScreen">
   <Grid x:Name="Root"/>
 </Window>
