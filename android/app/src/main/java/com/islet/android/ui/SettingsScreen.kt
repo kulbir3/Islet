@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
@@ -286,7 +287,97 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
         }
 
         item(key = "h_playback") { Heading("Playback & lyrics") }
+        item(key = "h_playback") { Heading("Playback & audio") }
+        item(key = "equalizer") {
+            val audioPrefs = remember(context) {
+                context.getSharedPreferences(com.islet.android.AudioEffectsController.PREFS, android.content.Context.MODE_PRIVATE)
+            }
+            var eqEnabled by remember { mutableStateOf(audioPrefs.getBoolean("equalizer_enabled", false)) }
+            var bands by remember {
+                mutableStateOf(audioPrefs.getString("band_levels", "0,0,0,0,0").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.let { values -> (0..4).map { values.getOrElse(it) { 0 } } })
+            }
+            var bassEnabled by remember { mutableStateOf(audioPrefs.getBoolean("bass_enabled", false)) }
+            var bassStrength by remember { mutableIntStateOf(audioPrefs.getInt("bass_strength", 0)) }
+            var virtualizerEnabled by remember { mutableStateOf(audioPrefs.getBoolean("virtualizer_enabled", false)) }
+            var virtualizerStrength by remember { mutableIntStateOf(audioPrefs.getInt("virtualizer_strength", 0)) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Equalizer", style = MaterialTheme.typography.titleMedium)
+                        Text("Adjust the sound of Islet playback", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = eqEnabled, onCheckedChange = {
+                        eqEnabled = it
+                        audioPrefs.edit().putBoolean("equalizer_enabled", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    })
+                }
+                val bandNames = listOf("Bass", "Low", "Mid", "High", "Treble")
+                bandNames.forEachIndexed { index, label ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${bands[index]} dB", style = MaterialTheme.typography.labelMedium, color = IsletColors.Accent)
+                    }
+                    Slider(
+                        value = bands[index].toFloat(),
+                        onValueChange = { value ->
+                            bands = bands.toMutableList().also { it[index] = value.toInt() }
+                            audioPrefs.edit().putString("band_levels", bands.joinToString(",")).apply()
+                            com.islet.android.AudioEffectsController.notifyService(context)
+                        },
+                        valueRange = -15f..15f,
+                        enabled = eqEnabled
+                    )
+                }
+                HorizontalDivider(color = IsletColors.CardHigh)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Bass boost", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(checked = bassEnabled, onCheckedChange = {
+                        bassEnabled = it
+                        audioPrefs.edit().putBoolean("bass_enabled", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    })
+                }
+                Slider(
+                    value = bassStrength.toFloat(),
+                    onValueChange = {
+                        bassStrength = it.toInt()
+                        audioPrefs.edit().putInt("bass_strength", bassStrength).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    },
+                    valueRange = 0f..1000f,
+                    enabled = bassEnabled
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Virtualizer", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Switch(checked = virtualizerEnabled, onCheckedChange = {
+                        virtualizerEnabled = it
+                        audioPrefs.edit().putBoolean("virtualizer_enabled", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    })
+                }
+                Slider(
+                    value = virtualizerStrength.toFloat(),
+                    onValueChange = {
+                        virtualizerStrength = it.toInt()
+                        audioPrefs.edit().putInt("virtualizer_strength", virtualizerStrength).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    },
+                    valueRange = 0f..1000f,
+                    enabled = virtualizerEnabled
+                )
+                Text(
+                    "Audio effects depend on the Android device and its audio driver. Some effects may not be available.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         item(key = "lyrics_prefetch") {
+
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
