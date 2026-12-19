@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Islet.Mac.Services;
 
@@ -214,9 +215,22 @@ public sealed class AnimatedIslandWindow : Window
 
 public sealed class AlbumScreensaverWindow : Window
 {
+    private readonly Image _cover = new() { Width = 360, Height = 360, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly Random _random = new();
     private readonly StackPanel _bars = new() { Orientation = Orientation.Horizontal, Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center };
+    private async Task LoadCurrentArtworkAsync()
+    {
+        try
+        {
+            var track = await new MacMediaController().GetNowPlayingAsync();
+            if (!track.HasTrack) return;
+            var path = await new ArtworkService().FindAsync(track.Artist, track.Title);
+            if (path != null && File.Exists(path)) _cover.Source = new Bitmap(path);
+        }
+        catch { /* The screensaver still works when no artwork is available. */ }
+    }
+
     public AlbumScreensaverWindow()
     {
         Title = "Islet Screensaver";
@@ -224,7 +238,9 @@ public sealed class AlbumScreensaverWindow : Window
         Background = new SolidColorBrush(Color.Parse("#050609"));
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 22 };
         panel.Children.Add(new TextBlock { Text = "ISLET", FontSize = 18, LetterSpacing = 7, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center });
-        panel.Children.Add(new TextBlock { Text = "Album-art screensaver mode", FontSize = 32, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(_cover);
+        panel.Children.Add(new TextBlock { Text = "Now Playing", FontSize = 32, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center });
+        _ = LoadCurrentArtworkAsync();
         for (var i = 0; i < 42; i++) _bars.Children.Add(new Border { Width = 9, Height = 18, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Color.Parse("#8B9CFF")), VerticalAlignment = VerticalAlignment.Bottom });
         panel.Children.Add(_bars);
         panel.Children.Add(new TextBlock { Text = "Press Escape to close", Foreground = Brushes.Gray, HorizontalAlignment = HorizontalAlignment.Center });
