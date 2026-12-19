@@ -20,7 +20,8 @@ dotnet run --project Islet.Mac/Islet.Mac.csproj
 - Avalonia desktop window with Overview, Now Playing, Listening Stats, Timer & Focus, Clipboard, File Shelf, Colour Studio and Settings pages.
 - Apple Music and Spotify control/query through macOS AppleScript.
 - Floating, always-on-top Dynamic Island window.
-- Synced lyric lookup from LRCLIB with a local cache.
+- Synced lyric lookup from LRCLIB, local caching and playback-position highlighting.
+- Album artwork lookup through Apple's iTunes Search API with a local image cache.
 - Local listening history and CSV export.
 - Countdown/focus timer with macOS notification.
 - Clipboard capture-on-demand and copy-back through pbpaste/pbcopy.
@@ -40,4 +41,4 @@ The first AppleScript action may prompt for Automation permission. Clipboard acc
 ## Platform notes and limits
 The Windows edition contains Windows-only integrations (taskbar embedding, Windows notification interception, privacy watchers, file-lock inspection, device battery watchers and Windows shell hooks). Those APIs cannot be copied to macOS. This port provides macOS equivalents where practical; some system-wide features need separate native entitlements or APIs. Album artwork retrieval, word-level lyrics, audio visualization, screenshot interception, brightness control, and a native menu-bar status item are not claimed as complete in this first functional desktop pass.
 
-All user data is stored locally in the Islet application data folder. Lyrics are cached locally after a successful lookup.
+Listening history, settings, clipboard entries, shelf files, lyrics and artwork caches are stored locally in the Islet application data folder. Lyrics and artwork searches send the current track's artist/title to LRCLIB and Apple's iTunes Search API.
