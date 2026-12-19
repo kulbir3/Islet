@@ -49,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -447,6 +448,9 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
     val yt = song.videoId?.let { YtSong(it, song.title, song.artist, song.artwork?.takeIf { a -> a.startsWith("http") }, song.durationMs) }
     var open by remember { mutableStateOf(false) }
     var showInfo by remember(song.key) { mutableStateOf(false) }
+    var showSettings by remember(song.key) { mutableStateOf(false) }
+    val songSettings = remember(song.key) { context.getSharedPreferences("islet_song_settings", android.content.Context.MODE_PRIVATE) }
+    var hiddenFromLibrary by remember(song.key) { mutableStateOf(songSettings.getStringSet("hidden_songs", emptySet())?.contains(song.key) == true) }
     Box {
         CircleButton(onClick = { open = true }, size = size.dp) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(20.dp))
@@ -478,6 +482,7 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${yt.videoId}")))
                 })
             }
+            DropdownMenuItem(text = { Text("Song settings") }, onClick = { open = false; showSettings = true })
             DropdownMenuItem(text = { Text("Song info") }, onClick = { open = false; showInfo = true })
             DropdownMenuItem(text = { Text("Share") }, onClick = {
                 open = false
@@ -488,6 +493,35 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
                 context.startActivity(Intent.createChooser(share, "Share song"))
             })
         }
+    }
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            containerColor = IsletColors.Card,
+            title = { Text("Song settings") },
+            text = {
+                Column {
+                    Text("Control how this song appears in your Islet library. This does not delete the audio file.")
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Hide from Library", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = hiddenFromLibrary,
+                            onCheckedChange = { hide ->
+                                hiddenFromLibrary = hide
+                                val current = songSettings.getStringSet("hidden_songs", emptySet()).orEmpty().toMutableSet()
+                                if (hide) current.add(song.key) else current.remove(song.key)
+                                songSettings.edit().putStringSet("hidden_songs", current).apply()
+                                YoutubeServices.get(context).localMusic.refresh()
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
+        )
     }
     if (showInfo) {
         AlertDialog(
