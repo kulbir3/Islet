@@ -11,6 +11,8 @@ public sealed class AppSettings
     public bool SaveListeningStats { get; set; } = true;
     public string Accent { get; set; } = "#8B9CFF";
     public string Theme { get; set; } = "Midnight";
+    public int IslandX { get; set; } = -1;
+    public int IslandY { get; set; } = -1;
 }
 
 public sealed class ListeningEntry
