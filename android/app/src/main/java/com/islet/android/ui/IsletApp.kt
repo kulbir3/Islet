@@ -71,11 +71,17 @@ fun IsletApp() {
     val tint = rememberCoverColor(now?.artworkUrl)
 
     LaunchedEffect(now?.videoId, now?.isPlaying) {
+        val started = now ?: return@LaunchedEffect
+        if (Prefs.lyricsPrefetch(context)) {
+            services.lyrics.prefetch(started.artist, started.title, started.album, started.durationMs)
+        }
         while (true) {
             val current = services.player.now.value
-            if (current?.isPlaying == true) services.listeningStats.record(current, services.player.positionMs())
+            if (current?.videoId != started.videoId || current.isPlaying.not()) break
+            services.listeningStats.record(current, services.player.positionMs())
             kotlinx.coroutines.delay(1_000)
         }
+        services.listeningStats.save()
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
