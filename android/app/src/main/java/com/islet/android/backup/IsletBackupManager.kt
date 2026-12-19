@@ -3,8 +3,6 @@ package com.islet.android.backup
 import android.content.Context
 import android.net.Uri
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 
 /**
  * Portable Islet backup. The format is versioned and contains only app-owned preferences/data;
@@ -42,7 +40,7 @@ object IsletBackupManager {
 
     fun import(context: Context, uri: Uri): Result<Int> = runCatching {
         val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "Could not open backup file" }
-        val text = input.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
+        val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
         require(text.length <= 20 * 1024 * 1024) { "Backup is larger than 20 MB" }
         val root = JSONObject(text)
         require(root.optString("format") == FORMAT) { "This is not an Islet Android backup" }
