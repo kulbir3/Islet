@@ -288,7 +288,6 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
             }
         }
 
-        item(key = "h_playback") { Heading("Playback & lyrics") }
         item(key = "h_playback") { Heading("Playback & audio") }
         item(key = "equalizer") {
             val audioPrefs = remember(context) {
