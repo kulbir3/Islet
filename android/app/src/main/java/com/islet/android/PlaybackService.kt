@@ -13,6 +13,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.islet.android.youtube.YoutubeDataSource
 import com.islet.android.youtube.YoutubeIds
 
@@ -23,6 +30,7 @@ import com.islet.android.youtube.YoutubeIds
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var audioEffects: AudioEffectsController? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             audioEffects?.apply()
@@ -51,8 +59,20 @@ class PlaybackService : MediaSessionService() {
             @Suppress("DEPRECATION")
             registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY))
         }
-        // Reattach if the device/player recreates its audio session.
+        var fadeInStartedAt = 0L
+        // Fade the current item out and the next item in. This is a smooth single-player
+        // transition; it does not mix two tracks at the same time.
         player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
+                if (prefs.getBoolean("fade_enabled", false)) {
+                    player.volume = 0f
+                    fadeInStartedAt = SystemClock.elapsedRealtime()
+                } else {
+                    player.volume = 1f
+                    fadeInStartedAt = 0L
+                }
+            }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 audioEffects?.attach(audioSessionId)
             }
@@ -66,6 +86,29 @@ class PlaybackService : MediaSessionService() {
                 player.play()
             }
         })
+        serviceScope.launch {
+            while (isActive) {
+                val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
+                val enabled = prefs.getBoolean("fade_enabled", false)
+                val fadeMs = prefs.getInt("fade_duration_ms", 2500).toLong().coerceIn(250L, 8000L)
+                if (!enabled) {
+                    player.volume = 1f
+                    fadeInStartedAt = 0L
+                } else if (player.isPlaying) {
+                    val now = SystemClock.elapsedRealtime()
+                    val fadeInElapsed = if (fadeInStartedAt == 0L) fadeMs else now - fadeInStartedAt
+                    val duration = player.duration
+                    val remaining = if (duration > 0 && duration != C.TIME_UNSET) duration - player.currentPosition else Long.MAX_VALUE
+                    player.volume = when {
+                        fadeInStartedAt != 0L && fadeInElapsed < fadeMs -> (fadeInElapsed.toFloat() / fadeMs).coerceIn(0f, 1f)
+                        remaining in 0..fadeMs -> (remaining.toFloat() / fadeMs).coerceIn(0f, 1f)
+                        else -> 1f
+                    }
+                    if (fadeInStartedAt != 0L && fadeInElapsed >= fadeMs) fadeInStartedAt = 0L
+                }
+                delay(80)
+            }
+        }
         session = MediaSession.Builder(this, player).build()
         setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply { setSmallIcon(R.drawable.ic_stat_islet) })
     }
@@ -78,6 +121,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        serviceScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         runCatching { unregisterReceiver(effectsReceiver) }
         audioEffects?.release()
         audioEffects = null
