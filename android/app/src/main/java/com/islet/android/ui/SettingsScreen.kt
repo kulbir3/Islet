@@ -316,6 +316,24 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                         com.islet.android.AudioEffectsController.notifyService(context)
                     })
                 }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val presets = listOf(
+                        "Flat" to listOf(0, 0, 0, 0, 0),
+                        "Bass" to listOf(8, 6, 2, 0, 1),
+                        "Vocal" to listOf(-2, 1, 5, 4, 1),
+                        "Treble" to listOf(0, 1, 2, 6, 8),
+                        "Rock" to listOf(5, 3, -1, 3, 6)
+                    )
+                    items(presets) { (name, levels) ->
+                        PillChip(name, bands == levels, {
+                            bands = levels
+                            eqEnabled = true
+                            audioPrefs.edit().putBoolean("equalizer_enabled", true)
+                                .putString("band_levels", levels.joinToString(",")).apply()
+                            com.islet.android.AudioEffectsController.notifyService(context)
+                        })
+                    }
+                }
                 val bandNames = listOf("Bass", "Low", "Mid", "High", "Treble")
                 bandNames.forEachIndexed { index, label ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
