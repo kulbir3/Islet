@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricLine(val timeMs: Long, val text: String, val romanized: String? = null)
 
 /**
  * What was found for a song: timed lines, static text, or neither.
@@ -173,7 +173,7 @@ object LyricsService {
                 line = line.substring(close + 1)
             }
             val text = line.trim()
-            for (t in times) out.add(LyricLine(t, text))
+            for (t in times) out.add(LyricLine(t, text, LyricsRomanizer.romanize(text)))
         }
         out.sortBy { it.timeMs }
         return out
