@@ -7,6 +7,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Metadata
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -33,6 +34,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var audioEffects: AudioEffectsController? = null
     private var replayGainMultiplier = 1f
+    private var currentReplayGainValues: com.islet.android.youtube.ReplayGainManager.Values? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -40,20 +42,8 @@ class PlaybackService : MediaSessionService() {
             val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
             val player = session?.player
             player?.setPlaybackSpeed(prefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
-            val uri = player?.currentMediaItem?.localConfiguration?.uri
-            if (player != null) {
-                serviceScope.launch {
-                    val multiplier = if (uri != null) {
-                        withContext(Dispatchers.IO) {
-                            com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, uri)
-                        }
-                    } else 1f
-                    if (player.currentMediaItem?.localConfiguration?.uri == uri) {
-                        replayGainMultiplier = multiplier
-                        if (!prefs.getBoolean("fade_enabled", false)) player.volume = multiplier
-                    }
-                }
-            }
+            replayGainMultiplier = com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this, currentReplayGainValues)
+            if (!prefs.getBoolean("fade_enabled", false) && player != null) player.volume = replayGainMultiplier
         }
     }
 
@@ -86,22 +76,20 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
-                val uri = mediaItem?.localConfiguration?.uri
-                serviceScope.launch {
-                    val multiplier = if (uri != null) {
-                        withContext(Dispatchers.IO) {
-                            com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, uri)
-                        }
-                    } else 1f
-                    if (player.currentMediaItem?.mediaId == mediaItem?.mediaId) {
-                        replayGainMultiplier = multiplier
-                    }
-                }
+                currentReplayGainValues = null
+                replayGainMultiplier = 1f
                 if (prefs.getBoolean("fade_enabled", false)) {
                     player.volume = 0f
                     fadeInStartedAt = SystemClock.elapsedRealtime()
                 } else {
                     fadeInStartedAt = 0L
+                    player.volume = replayGainMultiplier
+                }
+            }
+            override fun onMetadata(metadata: Metadata) {
+                currentReplayGainValues = com.islet.android.youtube.ReplayGainManager.fromMetadata(metadata)
+                replayGainMultiplier = com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, currentReplayGainValues)
+                if (!getSharedPreferences("islet_playback", MODE_PRIVATE).getBoolean("fade_enabled", false)) {
                     player.volume = replayGainMultiplier
                 }
             }
