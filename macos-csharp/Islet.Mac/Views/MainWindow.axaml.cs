@@ -49,6 +49,7 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _countdown.Tick += (_, _) => UpdateCountdown();
         OpenPage("Overview");
+        if (_settings.ShowIsland) ToggleIsland();
         _poll.Start();
         _clock.Start();
         RefreshMediaAsync();
@@ -390,10 +391,10 @@ public partial class MainWindow : Window
     {
         var found = _history.FirstOrDefault(x => x.Title == info.Title && x.Artist == info.Artist && x.StartedAt.Date == DateTime.Today);
         if (found == null)
-        {
             _history.Insert(0, new ListeningEntry { Title = info.Title, Artist = info.Artist, Album = info.Album, StartedAt = DateTime.Now, Plays = 1 });
-            SaveStats();
-        }
+        else
+            found.Plays++;
+        SaveStats();
     }
 
     private void RecordSeconds(NowPlayingInfo info)
