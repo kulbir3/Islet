@@ -260,7 +260,7 @@ public partial class MainWindow : Window
 
     private void BuildClipboard()
     {
-        _content!.Children.Add(Heading("Clipboard History", "Recent text copied on this Mac. Password-like entries are not stored by Islet."));
+        _content!.Children.Add(Heading("Clipboard History", "Save text snippets manually and copy them back when needed. Avoid capturing passwords or private information."));
         var card = Card("Clipboard");
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         row.Children.Add(ActionButton("Capture current clipboard", CaptureClipboardAsync));
