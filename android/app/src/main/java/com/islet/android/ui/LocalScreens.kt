@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.MoreVert
@@ -80,6 +81,7 @@ object LibrarySection {
     const val PLAYLISTS = 1
     const val ALBUMS = 2
     const val ARTISTS = 3
+    const val FAVORITES = 4
 }
 
 // region Library
@@ -135,6 +137,7 @@ fun LibraryScreen(
             item { PillChip("Playlists", section == LibrarySection.PLAYLISTS, { onSectionChange(LibrarySection.PLAYLISTS) }) }
             item { PillChip("Albums", section == LibrarySection.ALBUMS, { onSectionChange(LibrarySection.ALBUMS) }) }
             item { PillChip("Artists", section == LibrarySection.ARTISTS, { onSectionChange(LibrarySection.ARTISTS) }) }
+            item { PillChip("Liked", section == LibrarySection.FAVORITES, { onSectionChange(LibrarySection.FAVORITES) }) }
         }
 
         // The content sits in a big rounded panel
@@ -165,7 +168,8 @@ fun LibraryScreen(
                     }
                 }
                 LibrarySection.ALBUMS -> AlbumsPanel(vm, onOpenAlbum)
-                else -> ArtistsPanel(vm, onOpenArtist)
+                LibrarySection.ARTISTS -> ArtistsPanel(vm, onOpenArtist)
+                else -> FavoritesPanel(vm, onAddToPlaylist, onMessage)
             }
         }
     }
@@ -284,6 +288,31 @@ private fun SongsPanel(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FavoritesPanel(
+    vm: LibraryViewModel,
+    onAddToPlaylist: (YtSong) -> Unit,
+    onMessage: (String) -> Unit
+) {
+    val favorites by vm.favorites.collectAsStateWithLifecycle()
+    val downloads by vm.downloads.collectAsStateWithLifecycle()
+    if (favorites.isEmpty()) {
+        Centered("Songs you like from YouTube Music will appear here.")
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+            itemsIndexed(favorites, key = { _, song -> song.videoId }) { index, song ->
+                SongRow(
+                    song = song,
+                    record = downloads[song.videoId],
+                    onClick = { vm.play(favorites, index) },
+                    onDownload = { onMessage(vm.download(song)) },
+                    onAddToPlaylist = { onAddToPlaylist(song) }
+                )
             }
         }
     }
