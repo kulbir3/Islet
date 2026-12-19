@@ -64,7 +64,7 @@ public partial class MainWindow : Window
         sidebar.Children.Add(new TextBlock { Text = "Your Mac, at a glance.", FontSize = 12, Foreground = Brush("#667187"), Margin = new Thickness(12, 0, 0, 22) });
         foreach (var item in new[] { ("⌂", "Overview"), ("♫", "Now Playing"), ("▤", "Listening Stats"), ("◷", "Timer & Focus"), ("▣", "Clipboard"), ("▧", "File Shelf"), ("◉", "Colour Studio"), ("⚙", "Settings") })
         {
-            var button = new Button { Content = $"{item.Item1}    {item.Item2}", HorizontalContentAlignment = HorizontalAlignment.Left, Background = Brush("#141822"), Foreground = Brush("#D8DEEA"), Padding = new Thickness(14, 12), CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var button = new Button { Content = $"{item.Item1}    {item.Item2}", HorizontalContentAlignment = HorizontalAlignment.Left, Background = Brush("#141822"), Foreground = Brush("#D8DEEA"), Padding = new Thickness(14, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
             button.Click += (_, _) => OpenPage(item.Item2);
             sidebar.Children.Add(button);
         }
@@ -459,7 +459,7 @@ public partial class MainWindow : Window
         {
             Width = 340, Height = 72, CanResize = false, Topmost = true,
             SystemDecorations = SystemDecorations.None, ShowInTaskbar = false,
-            Background = Brush("#050609"), TransparencyLevelHint = new[] { WindowTransparencyLevel.Mica, WindowTransparencyLevel.None },
+            Background = Brush("#050609"), TransparencyLevelHint = new[] { WindowTransparencyLevel.None },
             CornerRadius = new CornerRadius(24), Content = stack, WindowStartupLocation = WindowStartupLocation.Manual
         };
         window.Position = new PixelPoint((int)((Screens.Primary?.Bounds.Width ?? 1440) / 2 - 170), 10);
@@ -520,7 +520,7 @@ public partial class MainWindow : Window
     private static TextBlock CenterText(string text, double size, string color) => new() { Text = text, FontSize = size, Foreground = Brush(color), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private static Button ActionButton(string text, Action action)
     {
-        var button = new Button { Content = text, Background = Brush("#252D40"), Foreground = Brushes.White, Padding = new Thickness(14, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 2) };
+        var button = new Button { Content = text, Background = Brush("#252D40"), Foreground = Brushes.White, Padding = new Thickness(14, 9), Margin = new Thickness(0, 2) };
         button.Click += (_, _) => action(); return button;
     }
     private static Button ActionButton(string text, Func<Task> action)
