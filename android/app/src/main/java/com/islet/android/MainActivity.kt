@@ -21,7 +21,10 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = false
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightNavigationBars = false
+            isAppearanceLightStatusBars = false
+        }
         setContent {
             IsletTheme { IsletApp() }
         }
