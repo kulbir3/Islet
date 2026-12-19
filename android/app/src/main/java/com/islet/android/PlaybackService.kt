@@ -32,11 +32,28 @@ import com.islet.android.youtube.YoutubeIds
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var audioEffects: AudioEffectsController? = null
+    private var replayGainMultiplier = 1f
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             audioEffects?.apply()
-            session?.player?.setPlaybackSpeed(getSharedPreferences("islet_playback", MODE_PRIVATE).getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
+            val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
+            val player = session?.player
+            player?.setPlaybackSpeed(prefs.getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
+            val uri = player?.currentMediaItem?.localConfiguration?.uri
+            if (player != null) {
+                serviceScope.launch {
+                    val multiplier = if (uri != null) {
+                        withContext(Dispatchers.IO) {
+                            com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, uri)
+                        }
+                    } else 1f
+                    if (player.currentMediaItem?.localConfiguration?.uri == uri) {
+                        replayGainMultiplier = multiplier
+                        if (!prefs.getBoolean("fade_enabled", false)) player.volume = multiplier
+                    }
+                }
+            }
         }
     }
 
@@ -64,7 +81,6 @@ class PlaybackService : MediaSessionService() {
             registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY))
         }
         var fadeInStartedAt = 0L
-        var replayGainMultiplier = 1f
         // Fade the current item out and the next item in. This is a smooth single-player
         // transition; it does not mix two tracks at the same time.
         player.addListener(object : Player.Listener {
