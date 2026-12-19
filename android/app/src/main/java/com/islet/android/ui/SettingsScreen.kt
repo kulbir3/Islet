@@ -495,6 +495,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                     Switch(checked = replayGainEnabled, onCheckedChange = {
                         replayGainEnabled = it
                         playbackPrefs.edit().putBoolean("replaygain_enabled", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
                     })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -505,6 +506,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                     Switch(checked = albumGain, onCheckedChange = {
                         albumGain = it
                         playbackPrefs.edit().putBoolean("replaygain_album_mode", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
                     }, enabled = replayGainEnabled)
                 }
                 Text("Pre-amp: ${"%.1f".format(preamp)} dB", style = MaterialTheme.typography.bodySmall)
@@ -513,6 +515,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                     onValueChange = {
                         preamp = it
                         playbackPrefs.edit().putFloat("replaygain_preamp_db", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
                     },
                     valueRange = -12f..12f,
                     enabled = replayGainEnabled
