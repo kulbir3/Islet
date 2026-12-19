@@ -47,6 +47,12 @@ fun ListeningWrappedScreen(stats: ListeningStats, onBack: () -> Unit) {
     }.sortedByDescending { it.seconds }
     val artists = songs.groupBy { it.artist.ifBlank { "Unknown artist" } }
         .mapValues { (_, entries) -> entries.sumOf { it.seconds } }.entries.sortedByDescending { it.value }.take(5)
+    val albums = songs.filter { !it.album.isNullOrBlank() }
+        .groupBy { it.album!! }.mapValues { (_, entries) -> entries.sumOf { it.seconds } }
+        .entries.sortedByDescending { it.value }.take(5)
+    val hours = selectedDays.flatMap { it.hours.entries }
+        .groupBy { it.key }.mapValues { (_, entries) -> entries.sumOf { it.value } }
+    val peakHour = hours.maxByOrNull { it.value }?.key
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.25f), IsletColors.Midnight, IsletColors.Surface))),
@@ -88,8 +94,22 @@ fun ListeningWrappedScreen(stats: ListeningStats, onBack: () -> Unit) {
         } else {
             items(songs.take(10), key = { it.videoId }) { RankedSong(it) }
         }
+        item {
+            Text(
+                peakHour?.let { "Your peak hour was %02d:00".format(it) } ?: "No peak hour yet",
+                style = MaterialTheme.typography.titleMedium,
+                color = IsletColors.Accent
+            )
+        }
         item { Text("Your top artists", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         items(artists, key = { it.key }) { entry ->
+            Row(Modifier.fillMaxWidth().background(IsletColors.Card, RoundedCornerShape(20.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(entry.key, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(formatListeningTime(entry.value), color = IsletColors.Accent)
+            }
+        }
+        item { Text("Your top albums", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        items(albums, key = { it.key }) { entry ->
             Row(Modifier.fillMaxWidth().background(IsletColors.Card, RoundedCornerShape(20.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.key, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(formatListeningTime(entry.value), color = IsletColors.Accent)
