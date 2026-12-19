@@ -164,6 +164,34 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun next() = withController { c -> c.seekToNextMediaItem() }
+
+    /** Places a song immediately after the current item in the queue. */
+    fun playNext(song: YtSong) = withController { c ->
+        val index = if (c.currentMediaItemIndex >= 0) c.currentMediaItemIndex + 1 else 0
+        c.addMediaItem(index.coerceAtMost(c.mediaItemCount), queueItem(song))
+    }
+
+    /** Adds a song to the end of the current queue. */
+    fun addToQueue(song: YtSong) = withController { c -> c.addMediaItem(queueItem(song)) }
+
+    private fun queueItem(song: YtSong): MediaItem {
+        val file = YoutubeServices.get(context).store.get(song.videoId)
+            ?.takeIf { it.state == DownloadState.DONE }?.fileUri
+        val uri = file ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
+        return MediaItem.Builder()
+            .setMediaId(song.videoId)
+            .setUri(Uri.parse(uri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.title)
+                    .setArtist(song.artist)
+                    .setAlbumTitle("YouTube Music")
+                    .setArtworkUri(song.thumbnailUrl?.let { Uri.parse(it) })
+                    .setDurationMs(song.durationMs.takeIf { it > 0 })
+                    .build()
+            )
+            .build()
+    }
     fun previous() = withController { c -> c.seekToPreviousMediaItem() }
 
     private fun withController(block: (MediaController) -> Unit) {
