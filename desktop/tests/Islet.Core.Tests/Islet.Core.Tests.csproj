@@ -15,5 +15,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\Islet.Core\Islet.Core.csproj" />
+    <ProjectReference Include="..\..\Islet.Mac\Islet.Mac.csproj" />
   </ItemGroup>
 </Project>
