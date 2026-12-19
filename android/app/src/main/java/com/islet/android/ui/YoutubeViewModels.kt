@@ -235,6 +235,8 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun delete(id: String) = services.playlists.delete(id)
     fun removeFromPlaylist(playlistId: String, videoId: String) = services.playlists.remove(playlistId, videoId)
     fun movePlaylistSong(playlistId: String, from: Int, to: Int) = services.playlists.move(playlistId, from, to)
+    fun sortPlaylist(playlistId: String, byArtist: Boolean) = services.playlists.sort(playlistId, byArtist)
+    fun removePlaylistDuplicates(playlistId: String) = services.playlists.removeDuplicates(playlistId)
 
     /** Returns a short sentence for the snackbar. */
     fun addToPlaylist(playlistId: String, song: YtSong): String {
