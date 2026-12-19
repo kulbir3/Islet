@@ -232,6 +232,7 @@ class LibraryViewModel(private val app: Application) : AndroidViewModel(app) {
     fun rename(id: String, name: String) = services.playlists.rename(id, name)
     fun delete(id: String) = services.playlists.delete(id)
     fun removeFromPlaylist(playlistId: String, videoId: String) = services.playlists.remove(playlistId, videoId)
+    fun movePlaylistSong(playlistId: String, from: Int, to: Int) = services.playlists.move(playlistId, from, to)
 
     /** Returns a short sentence for the snackbar. */
     fun addToPlaylist(playlistId: String, song: YtSong): String {
