@@ -5,6 +5,7 @@ import com.google.gson.Gson
 import com.islet.android.LyricLine
 import com.islet.android.LyricsResult
 import com.islet.android.LyricsService
+import com.islet.android.LyricsRomanizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
