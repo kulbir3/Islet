@@ -181,7 +181,9 @@ class LocalMusicRepository(
                 )
             }
         }
-        return Scan(LocalSongs.dedupe(songs), limited = !permitted)
+        val hiddenSongs = context.getSharedPreferences("islet_song_settings", Context.MODE_PRIVATE)
+            .getStringSet("hidden_songs", emptySet()).orEmpty()
+        return Scan(LocalSongs.dedupe(songs.filterNot { it.key in hiddenSongs }), limited = !permitted)
     }
 
     /** MediaStore writes "<unknown>" for a missing tag. */
