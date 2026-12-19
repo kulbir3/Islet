@@ -20,8 +20,7 @@ object ReplayGainManager {
         if (!prefs.getBoolean("replaygain_enabled", false)) return 1f
         val values = read(context, uri) ?: return 1f
         val albumMode = prefs.getBoolean("replaygain_album_mode", false)
-        val gain = if (albumMode) values.albumDb ?: values.trackDb else values.trackDb ?: values.albumDb
-            ?: return 1f
+        val gain = (if (albumMode) values.albumDb ?: values.trackDb else values.trackDb ?: values.albumDb) ?: return 1f
         val preamp = prefs.getFloat("replaygain_preamp_db", 0f).coerceIn(-12f, 12f)
         return 10f.pow((gain + preamp) / 20f).coerceIn(0f, 2f)
     }
@@ -43,7 +42,7 @@ object ReplayGainManager {
             }
             Values(extract(trackKeys), extract(albumKeys)).takeIf { it.trackDb != null || it.albumDb != null }
         }.getOrNull()
-        cache[key] = values
+        if (values != null) cache[key] = values
         return values
     }
 
