@@ -54,6 +54,7 @@ import com.islet.android.IslandSupport
 import com.islet.android.IslandTheme
 import com.islet.android.Permissions
 import com.islet.android.Prefs
+import com.islet.android.youtube.YoutubeServices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,6 +71,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
 
     val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
     var minSeconds by remember { mutableStateOf(Prefs.minSongSeconds(context)) }
+    var prefetchLyrics by remember { mutableStateOf(Prefs.lyricsPrefetch(context)) }
 
     var detection by remember { mutableStateOf<IslandSupport.Detection?>(null) }
     LaunchedEffect(Unit) { detection = withContext(Dispatchers.IO) { IslandSupport.detect() } }
@@ -232,6 +234,39 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        item(key = "h_playback") { Heading("Playback & lyrics") }
+        item(key = "lyrics_prefetch") {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Prepare lyrics in the background", style = MaterialTheme.typography.titleMedium)
+                    Text("Look up and save lyrics before opening the player. Saved lyrics work offline.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = prefetchLyrics,
+                    onCheckedChange = {
+                        prefetchLyrics = it
+                        Prefs.setLyricsPrefetch(context, it)
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = IsletColors.OnAccent, checkedTrackColor = IsletColors.Accent)
+                )
+            }
+        }
+        item(key = "clear_lyrics") {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card)
+                    .clickable { YoutubeServices.get(context).lyrics.clearCache() }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Clear saved lyrics", style = MaterialTheme.typography.titleMedium)
+                    Text("Remove cached lyrics and timing adjustments from this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
