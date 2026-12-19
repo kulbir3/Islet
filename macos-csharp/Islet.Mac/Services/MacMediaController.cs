@@ -57,6 +57,31 @@ public sealed class MacMediaController
     public Task NextAsync(string player) => ControlAsync(player, "next track");
     public Task PreviousAsync(string player) => ControlAsync(player, "previous track");
 
+    public Task SetShuffleAsync(string player, bool enabled)
+    {
+        var app = player == "Spotify" ? "Spotify" : "Music";
+        var command = app == "Spotify"
+            ? $"tell application \\"Spotify\\" to set shuffling to {enabled.ToString().ToLowerInvariant()}"
+            : $"tell application \\"Music\\" to set shuffle enabled to {enabled.ToString().ToLowerInvariant()}";
+        return MacProcess.AppleScriptAsync(command);
+    }
+
+    public Task SetRepeatAsync(string player, bool enabled)
+    {
+        var app = player == "Spotify" ? "Spotify" : "Music";
+        var command = app == "Spotify"
+            ? $"tell application \\"Spotify\\" to set repeating to {enabled.ToString().ToLowerInvariant()}"
+            : $"tell application \\"Music\\" to set song repeat to {(enabled ? "all" : "off")}";
+        return MacProcess.AppleScriptAsync(command);
+    }
+
+    public Task SeekAsync(string player, double seconds)
+    {
+        var app = player == "Spotify" ? "Spotify" : "Music";
+        var value = Math.Max(0, seconds).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        return MacProcess.AppleScriptAsync($"tell application \\"{app}\\" to set player position to {value}");
+    }
+
     private static Task ControlAsync(string player, string command)
     {
         var app = player == "Spotify" ? "Spotify" : "Music";
