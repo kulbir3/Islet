@@ -1,5 +1,7 @@
 package com.islet.android.ui
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -404,6 +407,8 @@ internal fun LocalSongRow(
 /** The three-dot button. Only songs that came from YouTube can go in a playlist. */
 @Composable
 internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: Int = 40) {
+    val context = LocalContext.current
+    val player = remember(context) { YoutubeServices.get(context).player }
     val yt = song.videoId?.let { YtSong(it, song.title, song.artist, song.artwork?.takeIf { a -> a.startsWith("http") }, song.durationMs) }
     var open by remember { mutableStateOf(false) }
     Box {
@@ -411,14 +416,27 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
             Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("Play next") }, onClick = {
+                open = false
+                if (yt != null) player.playNext(yt) else player.playNextLocal(song)
+            })
+            DropdownMenuItem(text = { Text("Add to queue") }, onClick = {
+                open = false
+                if (yt != null) player.addToQueue(yt) else player.addLocalToQueue(song)
+            })
             DropdownMenuItem(
                 text = { Text("Add to playlist") },
                 enabled = yt != null,
-                onClick = {
-                    open = false
-                    yt?.let(onAddToPlaylist)
-                }
+                onClick = { open = false; yt?.let(onAddToPlaylist) }
             )
+            DropdownMenuItem(text = { Text("Share") }, onClick = {
+                open = false
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}\n${song.uri}")
+                }
+                context.startActivity(Intent.createChooser(share, "Share song"))
+            })
         }
     }
 }
