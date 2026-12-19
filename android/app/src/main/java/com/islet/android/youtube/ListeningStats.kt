@@ -38,6 +38,9 @@ class ListeningStats(context: Context) {
     private val _days = MutableStateFlow(load())
     val days: StateFlow<List<ListeningDay>> = _days.asStateFlow()
     private var ticksSinceSave = 0
+    private var activeTrackId: String? = null
+    private var activePlayCounted = false
+    private var lastPositionMs = 0L
 
     fun record(song: PlayerConnection.Now, positionMs: Long) {
         if (!song.isPlaying || song.videoId.isBlank()) return
@@ -45,7 +48,14 @@ class ListeningStats(context: Context) {
             val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             val old = _days.value.firstOrNull { it.date == today } ?: ListeningDay(today)
             val previous = old.tracks[song.videoId] ?: DailyTrackStats(song.videoId, song.title, song.artist, song.artworkUrl)
-            val countsPlay = positionMs >= 30_000L && song.videoId !in old.countedPlays
+            if (activeTrackId != song.videoId || positionMs + 5_000L < lastPositionMs) {
+                activeTrackId = song.videoId
+                activePlayCounted = false
+            }
+            val countsPlay = positionMs >= 30_000L && !activePlayCounted
+            if (countsPlay) activePlayCounted = true
+            lastPositionMs = positionMs
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             val updatedTrack = previous.copy(
                 title = song.title.ifBlank { previous.title },
                 artist = song.artist.ifBlank { previous.artist },
@@ -58,7 +68,7 @@ class ListeningStats(context: Context) {
                 seconds = old.seconds + 1,
                 tracks = old.tracks + (song.videoId to updatedTrack),
                 countedPlays = if (countsPlay) old.countedPlays + song.videoId else old.countedPlays,
-                hours = old.hours + (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) to ((old.hours[Calendar.getInstance().get(Calendar.HOUR_OF_DAY)] ?: 0L) + 1))
+                hours = old.hours + (hour to ((old.hours[hour] ?: 0L) + 1))
             )
             _days.value = (_days.value.filterNot { it.date == today } + updatedDay).sortedByDescending { it.date }.take(730)
             ticksSinceSave++
