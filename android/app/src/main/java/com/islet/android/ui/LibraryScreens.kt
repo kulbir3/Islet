@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.AlertDialog
@@ -171,8 +173,22 @@ fun PlaylistScreen(
                             onDownload = { onMessage(vm.download(song)) },
                             onAddToPlaylist = { onAddToPlaylist(song) },
                             extraAction = {
-                                CircleButton(onClick = { vm.removeFromPlaylist(playlist.id, song.videoId) }, size = 40.dp) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", modifier = Modifier.size(20.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircleButton(
+                                        onClick = { vm.movePlaylistSong(playlist.id, index, (index - 1).coerceAtLeast(0)) },
+                                        size = 34.dp,
+                                        container = IsletColors.CardHigh
+                                    ) { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up", modifier = Modifier.size(20.dp)) }
+                                    Spacer(Modifier.size(4.dp))
+                                    CircleButton(
+                                        onClick = { vm.movePlaylistSong(playlist.id, index, (index + 1).coerceAtMost(playlist.tracks.lastIndex)) },
+                                        size = 34.dp,
+                                        container = IsletColors.CardHigh
+                                    ) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down", modifier = Modifier.size(20.dp)) }
+                                    Spacer(Modifier.size(4.dp))
+                                    CircleButton(onClick = { vm.removeFromPlaylist(playlist.id, song.videoId) }, size = 34.dp) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Remove from playlist", modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         )
