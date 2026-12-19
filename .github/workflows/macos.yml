@@ -5,7 +5,7 @@ name: macOS
 # Only runs when something in macos/ or this workflow changes.
 on:
   push:
-    branches: [main]
+    branches: [main, islet.v3]
     paths:
       - 'macos/**'
       - '.github/workflows/macos.yml'

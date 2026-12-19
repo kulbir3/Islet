@@ -21,6 +21,8 @@ final class NowPlayingModel: ObservableObject {
     private var artworkTask: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
     private var resyncTimer: Timer?
+    private var playedSeconds: TimeInterval = 0
+    private var counted = false
 
     // MARK: Start
 
@@ -47,7 +49,10 @@ final class NowPlayingModel: ObservableObject {
 
         // Catches seeks and anything the notifications miss.
         resyncTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refreshAll() }
+            Task { @MainActor in
+                self?.refreshAll()
+                self?.countTick(5)
+            }
         }
         refreshAll()
     }
@@ -71,6 +76,17 @@ final class NowPlayingModel: ObservableObject {
             guard let i = LyricsService.index(in: lyrics, at: time + 0.15) else { return "♪" }
             let text = lyrics[i].text
             return text.isEmpty ? "♪" : text
+        }
+    }
+
+    /// Counts a song for the listening stats once it has played long enough.
+    private func countTick(_ seconds: TimeInterval) {
+        guard isPlaying, !counted, let track else { return }
+        playedSeconds += seconds
+        let needed = track.duration > 0 ? min(max(track.duration / 2, 30), 240) : 30
+        if playedSeconds >= needed {
+            counted = true
+            ListeningStats.shared.record(track)
         }
     }
 
@@ -150,6 +166,8 @@ final class NowPlayingModel: ObservableObject {
 
         if chosen.track.id != track?.id {
             track = chosen.track
+            playedSeconds = 0
+            counted = false
             artwork = nil
             accent = .white
             lyrics = []
