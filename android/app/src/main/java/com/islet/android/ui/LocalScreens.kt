@@ -71,6 +71,7 @@ import com.islet.android.youtube.LocalAlbum
 import com.islet.android.youtube.LocalArtist
 import com.islet.android.youtube.LocalMusicRepository
 import com.islet.android.youtube.LocalSong
+import com.islet.android.youtube.LocalSongs
 import com.islet.android.youtube.SongSort
 import com.islet.android.youtube.SortKey
 import com.islet.android.youtube.YoutubeServices
@@ -84,6 +85,8 @@ object LibrarySection {
     const val ALBUMS = 2
     const val ARTISTS = 3
     const val FAVORITES = 4
+    const val FOLDERS = 5
+    const val GENRES = 6
 }
 
 // region Library
@@ -140,6 +143,8 @@ fun LibraryScreen(
             item { PillChip("Albums", section == LibrarySection.ALBUMS, { onSectionChange(LibrarySection.ALBUMS) }) }
             item { PillChip("Artists", section == LibrarySection.ARTISTS, { onSectionChange(LibrarySection.ARTISTS) }) }
             item { PillChip("Liked", section == LibrarySection.FAVORITES, { onSectionChange(LibrarySection.FAVORITES) }) }
+            item { PillChip("Folders", section == LibrarySection.FOLDERS, { onSectionChange(LibrarySection.FOLDERS) }) }
+            item { PillChip("Genres", section == LibrarySection.GENRES, { onSectionChange(LibrarySection.GENRES) }) }
         }
 
         // The content sits in a big rounded panel
@@ -171,6 +176,8 @@ fun LibraryScreen(
                 }
                 LibrarySection.ALBUMS -> AlbumsPanel(vm, onOpenAlbum)
                 LibrarySection.ARTISTS -> ArtistsPanel(vm, onOpenArtist)
+                LibrarySection.FOLDERS -> FoldersPanel(vm)
+                LibrarySection.GENRES -> GenresPanel(vm)
                 else -> FavoritesPanel(vm, onAddToPlaylist, onMessage)
             }
         }
