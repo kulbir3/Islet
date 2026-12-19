@@ -147,6 +147,7 @@ fun PlaylistScreen(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Sort by title") }, onClick = { menuOpen = false; vm.sortPlaylist(playlist.id, false) })
                     DropdownMenuItem(text = { Text("Sort by artist") }, onClick = { menuOpen = false; vm.sortPlaylist(playlist.id, true) })
+                    DropdownMenuItem(text = { Text("Sort by duration") }, onClick = { menuOpen = false; vm.sortPlaylistByDuration(playlist.id) })
                     DropdownMenuItem(text = { Text("Remove duplicates") }, onClick = { menuOpen = false; vm.removePlaylistDuplicates(playlist.id) })
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renaming = true })
                     DropdownMenuItem(text = { Text("Delete playlist") }, onClick = { menuOpen = false; deleting = true })
