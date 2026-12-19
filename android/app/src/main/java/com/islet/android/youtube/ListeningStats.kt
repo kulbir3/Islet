@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 data class DailyTrackStats(
@@ -15,6 +16,7 @@ data class DailyTrackStats(
     val title: String,
     val artist: String,
     val artworkUrl: String?,
+    val album: String? = null,
     val seconds: Long = 0,
     val plays: Int = 0
 )
@@ -23,7 +25,8 @@ data class ListeningDay(
     val date: String,
     val seconds: Long = 0,
     val tracks: Map<String, DailyTrackStats> = emptyMap(),
-    val countedPlays: Set<String> = emptySet()
+    val countedPlays: Set<String> = emptySet(),
+    val hours: Map<Int, Long> = emptyMap()
 )
 
 /** Private, on-device listening history for Islet's year-in-review. */
@@ -47,13 +50,15 @@ class ListeningStats(context: Context) {
                 title = song.title.ifBlank { previous.title },
                 artist = song.artist.ifBlank { previous.artist },
                 artworkUrl = song.artworkUrl ?: previous.artworkUrl,
+                album = song.album.takeUnless { it.isBlank() || it == "YouTube Music" } ?: previous.album,
                 seconds = previous.seconds + 1,
                 plays = previous.plays + if (countsPlay) 1 else 0
             )
             val updatedDay = old.copy(
                 seconds = old.seconds + 1,
                 tracks = old.tracks + (song.videoId to updatedTrack),
-                countedPlays = if (countsPlay) old.countedPlays + song.videoId else old.countedPlays
+                countedPlays = if (countsPlay) old.countedPlays + song.videoId else old.countedPlays,
+                hours = old.hours + (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) to ((old.hours[Calendar.getInstance().get(Calendar.HOUR_OF_DAY)] ?: 0L) + 1))
             )
             _days.value = (_days.value.filterNot { it.date == today } + updatedDay).sortedByDescending { it.date }.take(730)
             ticksSinceSave++
