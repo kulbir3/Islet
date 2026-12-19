@@ -96,6 +96,13 @@ class LyricsRepository(context: Context) {
         return LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
     }
 
+    /** Clears saved lyrics and per-song timing offsets from this device. */
+    fun clearCache() {
+        runCatching { directory.deleteRecursively() }
+        offsets.edit().clear().apply()
+        synchronized(memory) { memory.clear() }
+    }
+
     /** Looks lyrics up quietly, so they are ready when the song plays, even with no internet then. */
     suspend fun prefetch(artist: String, title: String, album: String, durationMs: Long) {
         runCatching { load(keyFor(artist, title), artist, title, album, durationMs) }
