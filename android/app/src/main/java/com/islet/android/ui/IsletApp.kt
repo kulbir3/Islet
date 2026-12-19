@@ -70,11 +70,15 @@ fun IsletApp() {
     val now by services.player.now.collectAsStateWithLifecycle()
     val tint = rememberCoverColor(now?.artworkUrl)
 
+    LaunchedEffect(now?.videoId) {
+        val track = now ?: return@LaunchedEffect
+        if (Prefs.lyricsPrefetch(context)) {
+            services.lyrics.prefetch(track.artist, track.title, track.album, track.durationMs)
+        }
+    }
+
     LaunchedEffect(now?.videoId, now?.isPlaying) {
         val started = now ?: return@LaunchedEffect
-        if (Prefs.lyricsPrefetch(context)) {
-            services.lyrics.prefetch(started.artist, started.title, started.album, started.durationMs)
-        }
         while (true) {
             val current = services.player.now.value
             if (current == null || current.videoId != started.videoId || !current.isPlaying) break
