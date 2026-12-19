@@ -12,6 +12,7 @@ object Prefs {
     const val KEY_SORT = "song_sort"
     const val KEY_MIN_SECONDS = "min_song_seconds"
     const val KEY_ASKED_AUDIO = "asked_audio_permission"
+    const val KEY_LYRICS_PREFETCH = "lyrics_prefetch"
 
     fun of(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("islet", Context.MODE_PRIVATE)
@@ -53,6 +54,12 @@ object Prefs {
 
     fun setMinSongSeconds(context: Context, seconds: Int) {
         of(context).edit().putInt(KEY_MIN_SECONDS, seconds).apply()
+    }
+
+    fun lyricsPrefetch(context: Context): Boolean = of(context).getBoolean(KEY_LYRICS_PREFETCH, true)
+
+    fun setLyricsPrefetch(context: Context, enabled: Boolean) {
+        of(context).edit().putBoolean(KEY_LYRICS_PREFETCH, enabled).apply()
     }
 
     /** True once Islet has asked for access to the music on the phone, so it asks on its own only once. */
