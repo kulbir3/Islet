@@ -411,6 +411,50 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("This is a fade transition, not overlapping playback.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item(key = "replaygain") {
+            val playbackPrefs = remember(context) {
+                context.getSharedPreferences("islet_playback", android.content.Context.MODE_PRIVATE)
+            }
+            var replayGainEnabled by remember { mutableStateOf(playbackPrefs.getBoolean("replaygain_enabled", false)) }
+            var albumGain by remember { mutableStateOf(playbackPrefs.getBoolean("replaygain_album_mode", false)) }
+            var preamp by remember { mutableStateOf(playbackPrefs.getFloat("replaygain_preamp_db", 0f)) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ReplayGain", style = MaterialTheme.typography.titleMedium)
+                        Text("Normalize loudness using ReplayGain tags in local audio files.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = replayGainEnabled, onCheckedChange = {
+                        replayGainEnabled = it
+                        playbackPrefs.edit().putBoolean("replaygain_enabled", it).apply()
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Album gain", style = MaterialTheme.typography.bodyMedium)
+                        Text("Use album tags when available; otherwise use track gain.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = albumGain, onCheckedChange = {
+                        albumGain = it
+                        playbackPrefs.edit().putBoolean("replaygain_album_mode", it).apply()
+                    }, enabled = replayGainEnabled)
+                }
+                Text("Pre-amp: ${"%.1f".format(preamp)} dB", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = preamp,
+                    onValueChange = {
+                        preamp = it
+                        playbackPrefs.edit().putFloat("replaygain_preamp_db", it).apply()
+                    },
+                    valueRange = -12f..12f,
+                    enabled = replayGainEnabled
+                )
+                Text("ReplayGain is read from local audio files. YouTube streams without these tags play at normal volume.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         item(key = "lyrics_prefetch") {
 
             Row(
