@@ -23,7 +23,9 @@ data class LocalSong(
     /** The file's number in the phone's music storage, or 0 when it isn't known. */
     val mediaId: Long = 0L,
     /** When the file last changed. A changed file may have a new cover. */
-    val modifiedAtMs: Long = 0L
+    val modifiedAtMs: Long = 0L,
+    val folderPath: String = "",
+    val genres: List<String> = emptyList()
 ) {
     /** Where this song's own cover can be read from (the picture inside the file). Null when the file isn't known. */
     val songArt: SongArt? get() = if (mediaId > 0) SongArt(mediaId, uri, modifiedAtMs) else null
@@ -82,6 +84,12 @@ data class LocalArtist(val name: String, val songs: List<LocalSong>) {
     val cover: Any? get() = (songs.firstOrNull { it.artwork != null } ?: songs.firstOrNull())?.cover
 }
 
+data class LocalFolder(val path: String, val songs: List<LocalSong>) {
+    val name: String get() = path.trimEnd('/').substringAfterLast('/').ifBlank { "Music" }
+}
+
+data class LocalGenre(val name: String, val songs: List<LocalSong>)
+
 object LocalSongs {
     private val byText = Comparator<String> { a, b -> a.compareTo(b, ignoreCase = true) }
 
@@ -135,6 +143,17 @@ object LocalSongs {
                     songs = group
                 )
             }
+            .sortedWith(compareBy(byText) { it.name })
+
+    fun folders(songs: List<LocalSong>): List<LocalFolder> =
+        songs.groupBy { it.folderPath.ifBlank { "Music/" } }
+            .map { (path, group) -> LocalFolder(path, group) }
+            .sortedWith(compareBy(byText) { it.path })
+
+    fun genres(songs: List<LocalSong>): List<LocalGenre> =
+        songs.flatMap { song -> song.genres.map { it to song } }
+            .groupBy({ it.first }, { it.second })
+            .map { (name, group) -> LocalGenre(name, group.distinctBy { it.key }) }
             .sortedWith(compareBy(byText) { it.name })
 
     fun artists(songs: List<LocalSong>): List<LocalArtist> =
