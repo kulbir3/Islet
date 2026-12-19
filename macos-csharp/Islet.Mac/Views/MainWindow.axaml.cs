@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly LyricsService _lyrics = new();
     private readonly ArtworkService _artwork = new();
     private readonly MacIntegrations _mac = new();
+    private readonly MacSystemService _system = new();
     private AppSettings _settings = AppStore.Load(AppStore.SettingsPath, new AppSettings());
     private List<ListeningEntry> _history = AppStore.Load(AppStore.StatsPath, new List<ListeningEntry>());
     private List<ClipboardEntry> _clipboard = AppStore.Load(AppStore.ClipboardPath, new List<ClipboardEntry>());
@@ -64,7 +65,7 @@ public partial class MainWindow : Window
         var sidebar = new StackPanel { Spacing = 7, Margin = new Thickness(18, 22) };
         sidebar.Children.Add(new TextBlock { Text = "ISLET", FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Brush("#AAB4C8"), LetterSpacing = 4, Margin = new Thickness(12, 8, 0, 3) });
         sidebar.Children.Add(new TextBlock { Text = "Your Mac, at a glance.", FontSize = 12, Foreground = Brush("#667187"), Margin = new Thickness(12, 0, 0, 22) });
-        foreach (var item in new[] { ("⌂", "Overview"), ("♫", "Now Playing"), ("▤", "Listening Stats"), ("◷", "Timer & Focus"), ("▣", "Clipboard"), ("▧", "File Shelf"), ("◉", "Colour Studio"), ("⚙", "Settings") })
+        foreach (var item in new[] { ("⌂", "Overview"), ("♫", "Now Playing"), ("▤", "Listening Stats"), ("◷", "Timer & Focus"), ("▣", "Clipboard"), ("▧", "File Shelf"), ("◉", "Colour Studio"), ("▦", "System"), ("⚙", "Settings") })
         {
             var button = new Button { Content = $"{item.Item1}    {item.Item2}", HorizontalContentAlignment = HorizontalAlignment.Left, Background = Brush("#141822"), Foreground = Brush("#D8DEEA"), Padding = new Thickness(14, 12), HorizontalAlignment = HorizontalAlignment.Stretch };
             button.Click += (_, _) => OpenPage(item.Item2);
@@ -114,6 +115,7 @@ public partial class MainWindow : Window
             case "Clipboard": BuildClipboard(); break;
             case "File Shelf": BuildShelf(); break;
             case "Colour Studio": BuildColors(); break;
+            case "System": BuildSystem(); break;
             case "Settings": BuildSettings(); break;
         }
     }
@@ -218,6 +220,24 @@ public partial class MainWindow : Window
         if (_history.Count == 0) recent.Children.Add(Help("Start playing music. Islet will record track time in this list."));
         recent.Children.Add(ActionButton("Export listening history (CSV)", ExportStats));
         _content.Children.Add(recent);
+
+        var rankings = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 12 };
+        rankings.Children.Add(TopList("Top 10 songs", _history
+            .GroupBy(x => new { x.Title, x.Artist })
+            .Select(g => (Name: g.Key.Title, Detail: g.Key.Artist, Plays: g.Sum(x => x.Plays), Seconds: g.Sum(x => x.Seconds)))
+            .OrderByDescending(x => x.Plays).ThenByDescending(x => x.Seconds).Take(10)));
+        Grid.SetColumn(rankings.Children[^1], 0);
+        rankings.Children.Add(TopList("Top 10 artists", _history
+            .GroupBy(x => x.Artist)
+            .Select(g => (Name: g.Key, Detail: "Artist", Plays: g.Sum(x => x.Plays), Seconds: g.Sum(x => x.Seconds)))
+            .OrderByDescending(x => x.Plays).ThenByDescending(x => x.Seconds).Take(10)));
+        Grid.SetColumn(rankings.Children[^1], 1);
+        rankings.Children.Add(TopList("Top 10 albums", _history
+            .GroupBy(x => new { x.Album, x.Artist })
+            .Select(g => (Name: string.IsNullOrWhiteSpace(g.Key.Album) ? "Unknown album" : g.Key.Album, Detail: g.Key.Artist, Plays: g.Sum(x => x.Plays), Seconds: g.Sum(x => x.Seconds)))
+            .OrderByDescending(x => x.Plays).ThenByDescending(x => x.Seconds).Take(10)));
+        Grid.SetColumn(rankings.Children[^1], 2);
+        _content.Children.Add(rankings);
     }
 
     private void BuildTimer()
@@ -335,6 +355,43 @@ public partial class MainWindow : Window
         card.Children.Add(custom);
         card.Children.Add(ActionButton("Save accent", () => { if (IsHex(custom.Text ?? "")) { _settings.Accent = custom.Text!; SaveSettings(); SetStatus("Accent colour saved."); } else SetStatus("Enter a valid #RRGGBB colour."); }));
         _content.Children.Add(card);
+    }
+
+    private void BuildSystem()
+    {
+        _content!.Children.Add(Heading("System", "A live snapshot of this Mac and the services Islet can access."));
+        var card = Card("Mac information");
+        card.Children.Add(Help("System information is read from macOS command-line tools. Islet does not upload this information."));
+        var loading = new TextBlock { Text = "Reading system information…", Foreground = Brush("#AAB5C7"), TextWrapping = TextWrapping.Wrap };
+        card.Children.Add(loading);
+        card.Children.Add(ActionButton("Refresh system information", async () =>
+        {
+            loading.Text = "Refreshing…";
+            try
+            {
+                var snapshot = await _system.GetSnapshotAsync();
+                loading.Text = string.Join(Environment.NewLine + Environment.NewLine, new[]
+                {
+                    $"macOS: {snapshot.MacOSVersion}",
+                    $"Model: {snapshot.Model}",
+                    $"Processor: {snapshot.Processor}",
+                    $"Memory: {snapshot.Memory}",
+                    $"Startup disk: {snapshot.Storage}",
+                    $"Power: {snapshot.Battery}",
+                    $"Uptime: {snapshot.Uptime}"
+                });
+                SetStatus("System information updated.");
+            }
+            catch (Exception ex) { loading.Text = ex.Message; }
+        }));
+        _content.Children.Add(card);
+
+        var privacy = Card("macOS permissions");
+        privacy.Children.Add(Help("Music control and playback details use Apple Events. Clipboard access uses pbpaste/pbcopy. Notifications use AppleScript. macOS may ask for permission the first time each integration is used."));
+        privacy.Children.Add(ActionButton("Open Privacy & Security settings", async () =>
+            await MacProcess.RunAsync("/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security")));
+        privacy.Children.Add(Help("Some Windows-only features need different macOS APIs and are not active in this build yet: global notification interception, microphone/camera activity monitoring, brightness overlays, Windows file-lock inspection and taskbar integration."));
+        _content.Children.Add(privacy);
     }
 
     private void BuildSettings()
@@ -520,6 +577,27 @@ public partial class MainWindow : Window
         stack.Children.Add(new TextBlock { Text = detail, Foreground = Brush("#727E92"), FontSize = 10, TextWrapping = TextWrapping.Wrap });
         return new Border { Background = Brush("#121722"), CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Child = stack };
     }
+    private static Border TopList(string title, IEnumerable<(string Name, string Detail, int Plays, int Seconds)> items)
+    {
+        var stack = new StackPanel { Spacing = 8 };
+        stack.Children.Add(new TextBlock { Text = title, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, FontSize = 14 });
+        var rows = items.ToList();
+        if (rows.Count == 0)
+            stack.Children.Add(Help("No listening data yet."));
+        else
+        {
+            var rank = 1;
+            foreach (var item in rows)
+            {
+                var row = new StackPanel { Spacing = 2 };
+                row.Children.Add(new TextBlock { Text = $"{rank++}. {item.Name}", Foreground = Brush("#E0E6F0"), FontSize = 12, TextWrapping = TextWrapping.Wrap });
+                row.Children.Add(new TextBlock { Text = $"{item.Detail}  •  {item.Plays} plays  •  {TimeSpan.FromSeconds(item.Seconds):h\\:mm}", Foreground = Brush("#7F8BA0"), FontSize = 10, TextWrapping = TextWrapping.Wrap });
+                stack.Children.Add(row);
+            }
+        }
+        return new Border { Background = Brush("#121722"), CornerRadius = new CornerRadius(16), Padding = new Thickness(14), Child = stack };
+    }
+
     private static TextBlock Help(string text) => new() { Text = text, Foreground = Brush("#8995A9"), FontSize = 11, TextWrapping = TextWrapping.Wrap };
     private static TextBlock CenterText(string text, double size, string color) => new() { Text = text, FontSize = size, Foreground = Brush(color), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private static Button ActionButton(string text, Action action)
