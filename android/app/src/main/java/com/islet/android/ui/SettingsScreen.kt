@@ -233,6 +233,35 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
         }
 
         item(key = "h_library") { Heading("Library") }
+        item(key = "hidden_songs") {
+            val hiddenPrefs = remember(context) {
+                context.getSharedPreferences("islet_song_settings", android.content.Context.MODE_PRIVATE)
+            }
+            var hiddenCount by remember {
+                mutableStateOf(hiddenPrefs.getStringSet("hidden_songs", emptySet()).orEmpty().size)
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card)
+                    .clickable {
+                        hiddenPrefs.edit().remove("hidden_songs").apply()
+                        hiddenCount = 0
+                        vm.refreshLocal()
+                    }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Hidden songs", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (hiddenCount == 0) "No songs are hidden" else "$hiddenCount songs hidden from your Library",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (hiddenCount > 0) {
+                    Text("Restore all", color = IsletColors.Accent, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         item(key = "minlength") {
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
