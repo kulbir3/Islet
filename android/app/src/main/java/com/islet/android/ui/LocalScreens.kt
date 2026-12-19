@@ -450,6 +450,15 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
             })
         }
     }
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            containerColor = IsletColors.Card,
+            title = { Text(song.title) },
+            text = { Text("Artist: ${song.artistLabel}\nAlbum: ${song.albumLabel}\nDuration: ${formatDuration(song.durationMs) ?: "Unknown"}\nFile: ${song.uri}") },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Close") } }
+        )
+    }
 }
 
 @Composable
