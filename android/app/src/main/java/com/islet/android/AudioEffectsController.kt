@@ -11,6 +11,7 @@ import android.util.Log
  * Android's system audio effects attached to the Media3 player audio session.
  * Preferences are shared with SettingsScreen and survive process restarts.
  */
+/** Audio effects are attached to the active Media3 audio session. */
 class AudioEffectsController(private val context: Context) {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
