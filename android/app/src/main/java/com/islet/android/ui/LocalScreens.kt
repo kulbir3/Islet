@@ -441,6 +441,8 @@ internal fun LocalSongRow(
 internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: Int = 40) {
     val context = LocalContext.current
     val player = remember(context) { YoutubeServices.get(context).player }
+    val favoritesStore = remember(context) { YoutubeServices.get(context).favorites }
+    val likedSongs by favoritesStore.songs.collectAsStateWithLifecycle()
     val yt = song.videoId?.let { YtSong(it, song.title, song.artist, song.artwork?.takeIf { a -> a.startsWith("http") }, song.durationMs) }
     var open by remember { mutableStateOf(false) }
     var showInfo by remember(song.key) { mutableStateOf(false) }
@@ -462,6 +464,13 @@ internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: 
                 enabled = yt != null,
                 onClick = { open = false; yt?.let(onAddToPlaylist) }
             )
+            if (yt != null) {
+                val liked = likedSongs.any { it.videoId == yt.videoId }
+                DropdownMenuItem(
+                    text = { Text(if (liked) "Remove from liked songs" else "Add to liked songs") },
+                    onClick = { open = false; favoritesStore.toggle(yt) }
+                )
+            }
             if (yt != null) {
                 DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
                     open = false
