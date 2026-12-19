@@ -15,6 +15,7 @@ class YoutubeServices private constructor(app: Context) {
     val artwork = SongArtworkStore(app)
     val localMusic = LocalMusicRepository(app, store, appScope, repository.httpClient)
     val lyrics = LyricsRepository(app)
+    val listeningStats = ListeningStats(app)
     val player = PlayerConnection(app)
 
     companion object {
