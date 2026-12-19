@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.MoreVert
@@ -88,6 +89,7 @@ fun LibraryScreen(
     onOpenPlaylist: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWrapped: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenSearch: () -> Unit,
@@ -108,6 +110,10 @@ fun LibraryScreen(
                 BadgedBox(badge = { if (active > 0) Badge { Text("$active") } }) {
                     Icon(Icons.Rounded.Download, contentDescription = "Downloads")
                 }
+            }
+            Spacer(Modifier.size(10.dp))
+            CircleButton(onClick = onOpenWrapped, size = 48.dp) {
+                Icon(Icons.Rounded.BarChart, contentDescription = "Listening recap")
             }
             Spacer(Modifier.size(10.dp))
             CircleButton(onClick = onOpenSettings, size = 48.dp) {
