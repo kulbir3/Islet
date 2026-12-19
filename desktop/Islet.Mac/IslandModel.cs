@@ -150,7 +150,7 @@ namespace Islet.Mac
             }
         }
 
-        public static (double Width, double Height) ExpandedSize => (420, 210);
+        public static (double Width, double Height) ExpandedSize => (420, 232);
 
         // ---------- Hover and pages ----------
 

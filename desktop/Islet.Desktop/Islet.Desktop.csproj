@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Mac app: Islet's logic (Islet.Core, Islet.Mac) with an Avalonia window on top.
+    The window is written in C#, not XAML, so the compiler checks all of it.
+    Build on a Mac, or with the "Desktop" GitHub Action: ./build-app.sh
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>IsletDesktop</RootNamespace>
+    <AssemblyName>Islet</AssemblyName>
+    <Version>3.0.0</Version>
+    <!-- A background widget: favour a small footprint over peak throughput -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.*" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Islet.Core\Islet.Core.csproj" />
+    <ProjectReference Include="..\Islet.Mac\Islet.Mac.csproj" />
+  </ItemGroup>
+</Project>

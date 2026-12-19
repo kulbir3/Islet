@@ -1,0 +1,78 @@
+name: Desktop
+
+# The C# Mac app (desktop/): its logic is tested on Linux, then the app is built for
+# Apple Silicon and Intel Macs and uploaded as a .zip each.
+# Only runs when something in desktop/ or this workflow changes.
+on:
+  push:
+    branches: [main, islet.v3]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (Islet.Core and Islet.Mac)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The tests are the Windows app's own, run through a small stand-in for xunit
+      - name: Run Tests
+        run: dotnet run --project desktop/tests/Islet.Core.Tests -c Release
+
+  build:
+    name: build (${{ matrix.rid }})
+    needs: test
+    runs-on: macos-15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64]
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Islet.app
+        working-directory: desktop
+        env:
+          RID: ${{ matrix.rid }}
+        run: ./build-app.sh
+
+      - name: Check The App
+        working-directory: desktop
+        run: |
+          file build/Islet-${{ matrix.rid }}.app/Contents/MacOS/Islet
+          codesign --verify --verbose build/Islet-${{ matrix.rid }}.app
+
+      - name: Package
+        working-directory: desktop/build
+        run: ditto -c -k --keepParent Islet-${{ matrix.rid }}.app Islet-${{ matrix.rid }}.zip
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: Islet-desktop-${{ matrix.rid }}
+          path: desktop/build/Islet-${{ matrix.rid }}.zip
