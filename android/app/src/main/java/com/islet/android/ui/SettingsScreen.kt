@@ -303,6 +303,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+
     backupMessage?.let { message ->
         AlertDialog(onDismissRequest = { backupMessage = null }, containerColor = IsletColors.Card, title = { Text("Backup") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { backupMessage = null }) { Text("OK") } })
     }
