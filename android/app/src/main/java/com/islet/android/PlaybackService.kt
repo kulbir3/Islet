@@ -73,7 +73,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         audioEffects = AudioEffectsController(this).also { it.attach(player.audioSessionId) }
-        player.setPlaybackSpeed(getSharedPreferences("islet_playback", MODE_PRIVATE).getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
+        player.setPlaybackParameters(androidx.media3.common.PlaybackParameters(getSharedPreferences("islet_playback", MODE_PRIVATE).getFloat("playback_speed", 1f).coerceIn(0.5f, 2f)))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY), Context.RECEIVER_NOT_EXPORTED)
         } else {
