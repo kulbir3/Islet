@@ -61,8 +61,8 @@ public sealed class MacMediaController
     {
         var app = player == "Spotify" ? "Spotify" : "Music";
         var command = app == "Spotify"
-            ? $"tell application \\"Spotify\\" to set shuffling to {enabled.ToString().ToLowerInvariant()}"
-            : $"tell application \\"Music\\" to set shuffle enabled to {enabled.ToString().ToLowerInvariant()}";
+            ? $"tell application \"Spotify\" to set shuffling to {enabled.ToString().ToLowerInvariant()}"
+            : $"tell application \"Music\" to set shuffle enabled to {enabled.ToString().ToLowerInvariant()}";
         return MacProcess.AppleScriptAsync(command);
     }
 
@@ -70,8 +70,8 @@ public sealed class MacMediaController
     {
         var app = player == "Spotify" ? "Spotify" : "Music";
         var command = app == "Spotify"
-            ? $"tell application \\"Spotify\\" to set repeating to {enabled.ToString().ToLowerInvariant()}"
-            : $"tell application \\"Music\\" to set song repeat to {(enabled ? "all" : "off")}";
+            ? $"tell application \"Spotify\" to set repeating to {enabled.ToString().ToLowerInvariant()}"
+            : $"tell application \"Music\" to set song repeat to {(enabled ? "all" : "off")}";
         return MacProcess.AppleScriptAsync(command);
     }
 
@@ -79,7 +79,7 @@ public sealed class MacMediaController
     {
         var app = player == "Spotify" ? "Spotify" : "Music";
         var value = Math.Max(0, seconds).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-        return MacProcess.AppleScriptAsync($"tell application \\"{app}\\" to set player position to {value}");
+        return MacProcess.AppleScriptAsync($"tell application \"{app}\" to set player position to {value}");
     }
 
     private static Task ControlAsync(string player, string command)
