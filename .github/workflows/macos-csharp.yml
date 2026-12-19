@@ -29,14 +29,16 @@ permissions:
 jobs:
   build:
     name: Build macOS ${{ matrix.arch }}
-    runs-on: macos-14
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
+            runner: macos-15
             rid: osx-arm64
           - arch: x64
+            runner: macos-15-intel
             rid: osx-x64
     steps:
       - name: Skip unselected architecture
@@ -70,11 +72,11 @@ jobs:
           rm -rf "$APP" "$PUBLISH"
           mkdir -p "$APP/Contents/MacOS"
 
-          dotnet publish "$ROOT/Islet.Mac/Islet.Mac.csproj" \
-            --configuration Release \
-            --runtime "$RID" \
-            --self-contained true \
-            -p:UseAppHost=true \
+          dotnet publish "$ROOT/Islet.Mac/Islet.Mac.csproj" \\
+            --configuration Release \\
+            --runtime "$RID" \\
+            --self-contained true \\
+            -p:UseAppHost=true \\
             --output "$PUBLISH"
 
           cp -R "$PUBLISH/." "$APP/Contents/MacOS/"
@@ -110,5 +112,3 @@ jobs:
           path: macos-csharp/build/Islet-macOS-${{ matrix.rid }}.zip
           if-no-files-found: error
           retention-days: 30
-
-# Build trigger refresh: 2026-12-19
