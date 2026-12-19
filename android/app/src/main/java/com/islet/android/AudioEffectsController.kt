@@ -53,11 +53,11 @@ class AudioEffectsController(private val context: Context) {
                 eq.enabled = enabled
             }
             bassBoost?.let {
-                it.setStrength(prefs.getInt("bass_strength", 0).coerceIn(0, 1000).toShort())
+                if (it.strengthSupported) it.setStrength(prefs.getInt("bass_strength", 0).coerceIn(0, 1000).toShort())
                 it.enabled = prefs.getBoolean("bass_enabled", false)
             }
             virtualizer?.let {
-                it.setStrength(prefs.getInt("virtualizer_strength", 0).coerceIn(0, 1000).toShort())
+                if (it.strengthSupported) it.setStrength(prefs.getInt("virtualizer_strength", 0).coerceIn(0, 1000).toShort())
                 it.enabled = prefs.getBoolean("virtualizer_enabled", false)
             }
         }.onFailure { Log.w("IsletAudioEffects", "Could not apply audio effect settings", it) }
