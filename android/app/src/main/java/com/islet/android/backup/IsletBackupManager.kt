@@ -2,6 +2,8 @@ package com.islet.android.backup
 
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
+import java.io.File
 import org.json.JSONObject
 
 /**
@@ -11,7 +13,7 @@ import org.json.JSONObject
 object IsletBackupManager {
     private const val FORMAT = "islet-android-backup"
     private const val VERSION = 1
-    private val stores = listOf("islet", "islet_playlists", "islet_favorites", "islet_listening_stats")
+    private val stores = listOf("islet", "islet_playlists", "islet_favorites", "islet_listening_stats", "islet_lyrics")
 
     fun export(context: Context, uri: Uri): Result<Int> = runCatching {
         val root = JSONObject()
@@ -33,6 +35,14 @@ object IsletBackupManager {
             data.put(name, values)
         }
         root.put("data", data)
+        val lyrics = JSONObject()
+        val lyricsDir = File(context.filesDir, "lyrics")
+        if (lyricsDir.isDirectory) {
+            lyricsDir.listFiles()?.filter { it.isFile && it.name.matches(Regex("[a-f0-9]{40}[.]json")) }?.forEach { file ->
+                if (file.length() <= 2 * 1024 * 1024) lyrics.put(file.name, Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+            }
+        }
+        root.put("lyricsFiles", lyrics)
         val output = requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "Could not open backup destination" }
         output.bufferedWriter(Charsets.UTF_8).use { it.write(root.toString(2)) }
         stores.sumOf { context.getSharedPreferences(it, Context.MODE_PRIVATE).all.size }
@@ -66,6 +76,21 @@ object IsletBackupManager {
                 restored++
             }
             check(editor.commit()) { "Could not restore $name" }
+        }
+        val lyricsFiles = root.optJSONObject("lyricsFiles")
+        if (lyricsFiles != null) {
+            val directory = File(context.filesDir, "lyrics")
+            if (!directory.exists()) directory.mkdirs()
+            require(directory.canonicalPath.startsWith(context.filesDir.canonicalPath + File.separator)) { "Invalid lyrics directory" }
+            val keys = lyricsFiles.keys()
+            while (keys.hasNext()) {
+                val name = keys.next()
+                require(name.matches(Regex("[a-f0-9]{40}[.]json"))) { "Invalid lyrics filename" }
+                val bytes = Base64.decode(lyricsFiles.getString(name), Base64.DEFAULT)
+                require(bytes.size <= 2 * 1024 * 1024) { "Lyrics file is too large" }
+                File(directory, name).writeBytes(bytes)
+                restored++
+            }
         }
         restored
     }
