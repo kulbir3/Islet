@@ -80,9 +80,9 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
             if (playlist.id != id) playlist
             else {
                 val sorted = if (byArtist) {
-                    playlist.tracks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.artist }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+                    playlist.tracks.sortedWith(compareBy<YtSong> { it.artist.lowercase() }.thenBy { it.title.lowercase() })
                 } else {
-                    playlist.tracks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.artist })
+                    playlist.tracks.sortedWith(compareBy<YtSong> { it.title.lowercase() }.thenBy { it.artist.lowercase() })
                 }
                 playlist.copy(tracks = sorted, updatedAt = clock())
             }
@@ -93,7 +93,7 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
         list.map { playlist ->
             if (playlist.id != id) playlist
             else playlist.copy(
-                tracks = playlist.tracks.sortedWith(compareBy<YtSong> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }),
+                tracks = playlist.tracks.sortedWith(compareBy<YtSong> { it.durationMs }.thenBy { it.title.lowercase() }),
                 updatedAt = clock()
             )
         }
