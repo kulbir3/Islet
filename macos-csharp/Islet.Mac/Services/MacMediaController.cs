@@ -46,7 +46,7 @@ public sealed class MacMediaController
                 if (p.Length < 6) continue;
                 return new NowPlayingInfo(app.Item1, p[0], p[1], p[2],
                     p[3].Contains("playing", StringComparison.OrdinalIgnoreCase),
-                    Parse(p[4]), Parse(p[5]));
+                    Parse(p[4]), Parse(p[5]) / (app.Item1 == "Spotify" ? 1000d : 1d));
             }
             catch { /* The other player may still be available. */ }
         }
