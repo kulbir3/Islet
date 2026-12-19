@@ -173,7 +173,10 @@ public sealed class AnimatedIslandWindow : Window
 {
     private readonly Border _pill;
     private readonly TextBlock _label;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(850) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly AppSettings _settings = AppStore.Load(AppStore.SettingsPath, new AppSettings());
+    private double _targetWidth = 300;
+    private double _targetHeight = 68;
     private bool _expanded;
     private PixelPoint _dragOrigin;
     private PixelPoint _windowOrigin;
@@ -186,16 +189,37 @@ public sealed class AnimatedIslandWindow : Window
         _label = new TextBlock { Text = "♫  ISLET  •  NOW PLAYING", Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _pill = new Border { Background = Brush("#050609"), BorderBrush = Brush("#303849"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(32), Padding = new Thickness(22, 16), Child = _label };
         Content = _pill;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if (_settings.IslandX >= 0 && _settings.IslandY >= 0)
+            Position = new PixelPoint(_settings.IslandX, _settings.IslandY);
+        else
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
         PointerPressed += OnPressed;
         PointerMoved += OnMoved;
-        PointerReleased += (_, _) => { };
-        _pill.PointerPressed += (_, e) => { _expanded = !_expanded; _timer.Start(); e.Handled = true; };
+        PointerReleased += (_, _) =>
+        {
+            _settings.IslandX = Position.X;
+            _settings.IslandY = Position.Y;
+            AppStore.Save(AppStore.SettingsPath, _settings);
+        };
+        _pill.PointerPressed += (_, e) =>
+        {
+            _expanded = !_expanded;
+            _targetWidth = _expanded ? 460 : 300;
+            _targetHeight = _expanded ? 126 : 68;
+            _label.Text = _expanded ? "♫  ISLET  •  PLAYING  •  CONTROLS  •  LYRICS" : "♫  ISLET  •  NOW PLAYING";
+            _timer.Start();
+            e.Handled = true;
+        };
         _timer.Tick += (_, _) =>
         {
-            Width = _expanded ? 420 : 300; Height = _expanded ? 112 : 68;
-            _label.Text = _expanded ? "♫  ISLET  •  PLAYING  •  CONTROLS  •  LYRICS" : "♫  ISLET  •  NOW PLAYING";
-            _timer.Stop();
+            Width += (_targetWidth - Width) * 0.24;
+            Height += (_targetHeight - Height) * 0.24;
+            if (Math.Abs(_targetWidth - Width) < 1 && Math.Abs(_targetHeight - Height) < 1)
+            {
+                Width = _targetWidth;
+                Height = _targetHeight;
+                _timer.Stop();
+            }
         };
     }
 
