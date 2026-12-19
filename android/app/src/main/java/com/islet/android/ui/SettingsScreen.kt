@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.islet.android.backup.IsletBackupManager
 import com.islet.android.IslandMode
 import com.islet.android.IslandSupport
 import com.islet.android.IslandTheme
 import com.islet.android.Permissions
 import com.islet.android.Prefs
 import com.islet.android.youtube.YoutubeServices
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -72,6 +78,20 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
     val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
     var minSeconds by remember { mutableStateOf(Prefs.minSongSeconds(context)) }
     var prefetchLyrics by remember { mutableStateOf(Prefs.lyricsPrefetch(context)) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) { IsletBackupManager.export(context, uri) }
+            backupMessage = result.fold({ "Backup exported: $it entries." }, { "Export failed: " + it.message })
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) { IsletBackupManager.import(context, uri) }
+            result.fold({ count -> vm.refreshLocal(); backupMessage = "Restored $count entries. Restart Islet to refresh all lists." }, { backupMessage = "Import failed: " + it.message })
+        }
+    }
 
     var detection by remember { mutableStateOf<IslandSupport.Detection?>(null) }
     LaunchedEffect(Unit) { detection = withContext(Dispatchers.IO) { IslandSupport.detect() } }
@@ -270,6 +290,10 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
             }
         }
 
+        item(key = "h_backup") { Heading("Import & export") }
+        item(key = "backup_export") { BackupActionCard("Export backup", "Save playlists, liked songs, listening recap and settings.", "Export") { exportLauncher.launch("Islet-backup.json") } }
+        item(key = "backup_import") { BackupActionCard("Import backup", "Restore data from an Islet Android backup. Existing backed-up data will be replaced.", "Import") { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) } }
+        item(key = "backup_note") { Text("Downloaded audio files and Android permissions are not included.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item(key = "h_about") { Heading("About") }
         item(key = "about") {
             val version = remember {
@@ -280,6 +304,17 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    backupMessage?.let { message ->
+        AlertDialog(onDismissRequest = { backupMessage = null }, containerColor = IsletColors.Card, title = { Text("Backup") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { backupMessage = null }) { Text("OK") } })
+    }
+}
+
+@Composable
+private fun BackupActionCard(title: String, description: String, action: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium); Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Spacer(Modifier.size(12.dp))
+        Box(Modifier.clip(CircleShape).background(IsletColors.Accent).padding(horizontal = 16.dp, vertical = 10.dp)) { Text(action, color = IsletColors.OnAccent, style = MaterialTheme.typography.labelLarge) }
     }
 }
 
