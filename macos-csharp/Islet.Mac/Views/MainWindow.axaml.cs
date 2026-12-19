@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private TextBlock? _timerLabel;
     private StackPanel? _content;
     private Slider? _volume;
+    private Slider? _seek;
     private TextBox? _lyricSearchArtist;
     private TextBox? _lyricSearchTitle;
     private TextBlock? _lyricsOutput;
@@ -171,8 +172,17 @@ public partial class MainWindow : Window
         controls.Children.Add(ActionButton("Previous", async () => await MediaAction(() => _media.PreviousAsync(_current.Player))));
         controls.Children.Add(ActionButton(_current.IsPlaying ? "Pause" : "Play", async () => await MediaAction(() => _media.PlayPauseAsync(_current.Player))));
         controls.Children.Add(ActionButton("Next", async () => await MediaAction(() => _media.NextAsync(_current.Player))));
+        controls.Children.Add(ActionButton("Shuffle", async () => await MediaAction(() => _media.SetShuffleAsync(_current.Player, true))));
+        controls.Children.Add(ActionButton("Repeat", async () => await MediaAction(() => _media.SetRepeatAsync(_current.Player, true))));
         card.Children.Add(controls);
         card.Children.Add(new TextBlock { Text = $"{Format(_current.PositionSeconds)} / {Format(_current.DurationSeconds)}", Foreground = Brush("#8D98AC") });
+        _seek = new Slider { Minimum = 0, Maximum = Math.Max(1, _current.DurationSeconds), Value = Math.Clamp(_current.PositionSeconds, 0, Math.Max(1, _current.DurationSeconds)) };
+        card.Children.Add(_seek);
+        card.Children.Add(ActionButton("Seek to position", async () =>
+        {
+            if (_seek != null)
+                await MediaAction(() => _media.SeekAsync(_current.Player, _seek.Value));
+        }));
         _volume = new Slider { Minimum = 0, Maximum = 100, Value = 50 };
         card.Children.Add(new TextBlock { Text = "System output volume", Foreground = Brush("#AAB5C7"), FontSize = 12 });
         card.Children.Add(_volume);
@@ -440,6 +450,11 @@ public partial class MainWindow : Window
             else if (info.HasTrack)
             {
                 _current = info;
+                if (_seek != null && !_seek.IsPointerOver)
+                {
+                    _seek.Maximum = Math.Max(1, info.DurationSeconds);
+                    _seek.Value = Math.Clamp(info.PositionSeconds, 0, Math.Max(1, info.DurationSeconds));
+                }
                 if (_settings.SaveListeningStats && info.IsPlaying) RecordSeconds(info);
                 UpdateIslandText();
                 UpdateSyncedLyrics();
