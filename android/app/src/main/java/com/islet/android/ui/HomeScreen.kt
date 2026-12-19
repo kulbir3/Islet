@@ -90,7 +90,7 @@ fun HomeScreen(
     val audio = rememberAudioPermission(onResult = { vm.refreshLocal() })
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 900f)),
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.07f), IsletColors.Midnight), endY = 900f)),
         contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp)
     ) {
         item(key = "title") {
@@ -292,17 +292,19 @@ private fun AlbumRow(albums: List<LocalAlbum>, onOpen: (String) -> Unit) {
                     Cover(album.cover, size.value.toInt(), RoundedCornerShape(24.dp))
                     Text(
                         album.name,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodyLarge,
+                        color = IsletColors.Text,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                     Text(
                         album.artist,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = IsletColors.TextDim,
+                        modifier = Modifier.heightIn(min = 38.dp)
                     )
                 }
             }
@@ -332,7 +334,7 @@ private fun ArtistRow(artists: List<LocalArtist>, onOpen: (String) -> Unit) {
                     Text(
                         "${artist.songs.size} ${if (artist.songs.size == 1) "song" else "songs"}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = IsletColors.TextDim
                     )
                 }
             }

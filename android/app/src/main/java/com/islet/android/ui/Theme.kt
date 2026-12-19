@@ -108,6 +108,6 @@ val GlassRim: Brush = Brush.verticalGradient(listOf(Color(0x70FFFFFF), Color(0x1
 /** A floating glass bar. A dark layer sits under the pane so lists scrolling behind it stay out of the way. */
 fun Modifier.glass(shape: Shape, tint: Color? = null): Modifier =
     this.clip(shape)
-        .background(Color(0xFF0E0E10).copy(alpha = 0.82f))
+        .background(Color(0xFF0E0E10).copy(alpha = 0.28f))
         .background(glassBrush(tint))
         .border(1.dp, GlassRim, shape)
