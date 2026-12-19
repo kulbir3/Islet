@@ -465,7 +465,7 @@ public partial class MainWindow : Window
             Width = 340, Height = 72, CanResize = false, Topmost = true,
             SystemDecorations = SystemDecorations.None, ShowInTaskbar = false,
             Background = Brush("#050609"), TransparencyLevelHint = new[] { WindowTransparencyLevel.None },
-            CornerRadius = new CornerRadius(24), Content = stack, WindowStartupLocation = WindowStartupLocation.Manual
+            Content = new Border { Background = Brush("#050609"), CornerRadius = new CornerRadius(24), Child = stack }, WindowStartupLocation = WindowStartupLocation.Manual
         };
         window.Position = new PixelPoint((int)((Screens.Primary?.Bounds.Width ?? 1440) / 2 - 170), 10);
         window.Closed += (_, _) => _islandWindow = null;
@@ -493,7 +493,6 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus(ex.Message); }
     }
 
-    private void UpdateCountdown() { }
     private int TodaySeconds() => _history.Where(x => x.StartedAt.Date == DateTime.Today).Sum(x => x.Seconds);
     private void SaveStats() => AppStore.Save(AppStore.StatsPath, _history);
     private void SaveClipboard() => AppStore.Save(AppStore.ClipboardPath, _clipboard);
@@ -530,7 +529,7 @@ public partial class MainWindow : Window
     }
     private static Button ActionButton(string text, Func<Task> action)
     {
-        var button = new Button { Content = text, Background = Brush("#252D40"), Foreground = Brushes.White, Padding = new Thickness(14, 9), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 2) };
+        var button = new Button { Content = text, Background = Brush("#252D40"), Foreground = Brushes.White, Padding = new Thickness(14, 9), Margin = new Thickness(0, 2) };
         button.Click += async (_, _) => await action(); return button;
     }
     private static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
