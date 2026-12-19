@@ -4,7 +4,7 @@ name: Android
 # Only runs when something in android/ or this workflow changes.
 on:
   push:
-    branches: [main]
+    branches: [main, islet.v3]
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
