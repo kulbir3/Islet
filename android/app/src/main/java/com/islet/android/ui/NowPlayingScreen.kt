@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.islet.android.LyricLine
+import com.islet.android.LyricsRomanizer
 import com.islet.android.LyricsService
 import com.islet.android.youtube.LyricsRepository
 import com.islet.android.youtube.PlayerConnection
@@ -524,7 +525,18 @@ private fun NoLyrics(note: String, onManualSearch: () -> Unit, onRetry: () -> Un
 @Composable
 private fun StaticLyrics(text: String, onManualSearch: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 200.dp)) {
-        Text(text, color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, lineHeight = 30.sp)
+        text.lineSequence().forEach { line ->
+            Text(line, color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, lineHeight = 30.sp)
+            LyricsRomanizer.romanize(line)?.let { pronunciation ->
+                Text(
+                    pronunciation,
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            } ?: Spacer(Modifier.height(8.dp))
+        }
         TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually", color = Color.White) }
     }
 }
@@ -550,14 +562,26 @@ private fun SyncedLyrics(
     ) {
         itemsIndexed(lines) { i, line ->
             val isCurrent = i == index
-            Text(
-                text = line.text.ifBlank { "♪" },
-                fontSize = 26.sp,
-                lineHeight = 34.sp,
-                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                color = if (isCurrent) colors.light else Color.White.copy(alpha = 0.42f),
-                modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 10.dp)
-            )
+            Column(
+                Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 10.dp)
+            ) {
+                Text(
+                    text = line.text.ifBlank { "♪" },
+                    fontSize = 26.sp,
+                    lineHeight = 34.sp,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isCurrent) colors.light else Color.White.copy(alpha = 0.42f)
+                )
+                line.romanized?.let { pronunciation ->
+                    Text(
+                        text = pronunciation,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        color = if (isCurrent) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.38f),
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+            }
         }
         item {
             TextButton(onClick = onManualSearch) { Text("Wrong lyrics? Search manually", color = Color.White) }
