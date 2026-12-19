@@ -31,8 +31,10 @@ public sealed class ClipboardEntry
 
 public static class AppStore
 {
-    public static string Root { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Islet");
+    public static string Root { get; } = OperatingSystem.IsMacOS()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support", "Islet")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Islet");
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static string Shelf => Path.Combine(Root, "Shelf");
