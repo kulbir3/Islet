@@ -1,6 +1,8 @@
 package com.islet.android
 
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
@@ -20,6 +22,12 @@ import com.islet.android.youtube.YoutubeIds
  */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var audioEffects: AudioEffectsController? = null
+    private val effectsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            audioEffects?.apply()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -36,8 +44,18 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        // A downloaded file that was deleted or can't be read: stream the song instead
+        audioEffects = AudioEffectsController(this).also { it.attach(player.audioSessionId) }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY))
+        }
+        // Reattach if the device/player recreates its audio session.
         player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioEffects?.attach(audioSessionId)
+            }
             override fun onPlayerError(error: PlaybackException) {
                 val item = player.currentMediaItem ?: return
                 val uri = item.localConfiguration?.uri ?: return
@@ -60,6 +78,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(effectsReceiver) }
+        audioEffects?.release()
+        audioEffects = null
         session?.run {
             player.release()
             release()
