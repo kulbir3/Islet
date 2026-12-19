@@ -35,6 +35,7 @@ class PlaybackService : MediaSessionService() {
     private val effectsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             audioEffects?.apply()
+            session?.player?.setPlaybackSpeed(getSharedPreferences("islet_playback", MODE_PRIVATE).getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
         }
     }
 
@@ -54,6 +55,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .build()
         audioEffects = AudioEffectsController(this).also { it.attach(player.audioSessionId) }
+        player.setPlaybackSpeed(getSharedPreferences("islet_playback", MODE_PRIVATE).getFloat("playback_speed", 1f).coerceIn(0.5f, 2f))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY), Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -99,6 +101,11 @@ class PlaybackService : MediaSessionService() {
         serviceScope.launch {
             while (isActive) {
                 val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
+                val sleepEndAt = prefs.getLong("sleep_timer_end_at", 0L)
+                if (sleepEndAt > 0L && System.currentTimeMillis() >= sleepEndAt) {
+                    player.pause()
+                    prefs.edit().remove("sleep_timer_end_at").apply()
+                }
                 val enabled = prefs.getBoolean("fade_enabled", false)
                 val fadeMs = prefs.getInt("fade_duration_ms", 2500).toLong().coerceIn(250L, 8000L)
                 if (!enabled) {
