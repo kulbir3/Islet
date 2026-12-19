@@ -89,6 +89,16 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
         }
     }
 
+    fun sortByDuration(id: String) = mutate { list ->
+        list.map { playlist ->
+            if (playlist.id != id) playlist
+            else playlist.copy(
+                tracks = playlist.tracks.sortedWith(compareBy<YtSong> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }),
+                updatedAt = clock()
+            )
+        }
+    }
+
     /** Removes duplicate video IDs without changing the order of the remaining songs. */
     fun removeDuplicates(id: String) = mutate { list ->
         list.map { playlist ->
