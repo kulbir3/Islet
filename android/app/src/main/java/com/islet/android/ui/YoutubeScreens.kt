@@ -1,5 +1,7 @@
 package com.islet.android.ui
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,9 +29,12 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -65,6 +71,7 @@ import com.islet.android.R
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.YtSong
+import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.toSong
 
 // region Search
@@ -192,6 +199,9 @@ internal fun SongRow(
     onAddToPlaylist: () -> Unit,
     extraAction: (@Composable () -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val player = remember(context) { YoutubeServices.get(context).player }
+    var menuOpen by remember(song.videoId) { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
@@ -227,6 +237,24 @@ internal fun SongRow(
         Spacer(Modifier.size(6.dp))
         CircleButton(onClick = onAddToPlaylist, size = 40.dp) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist", modifier = Modifier.size(20.dp))
+        }
+        Box {
+            CircleButton(onClick = { menuOpen = true }, size = 40.dp) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More song options", modifier = Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text("Play next") }, onClick = { menuOpen = false; player.playNext(song) })
+                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menuOpen = false; player.addToQueue(song) })
+                DropdownMenuItem(text = { Text("Download") }, onClick = { menuOpen = false; onDownload() })
+                DropdownMenuItem(text = { Text("Share") }, onClick = {
+                    menuOpen = false
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}\nhttps://music.youtube.com/watch?v=${song.videoId}")
+                    }
+                    context.startActivity(Intent.createChooser(share, "Share song"))
+                })
+            }
         }
         extraAction?.let {
             Spacer(Modifier.size(6.dp))
