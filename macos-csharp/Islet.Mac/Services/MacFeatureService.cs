@@ -46,8 +46,17 @@ public sealed class MacFeatureService : IDisposable
 
     public async Task<IReadOnlyList<string>> FindFileLocksAsync(string path)
     {
-        var output = await MacProcess.RunAsync("/usr/sbin/lsof", "-n", "--", path);
-        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Take(30).ToArray();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            throw new FileNotFoundException("Choose an existing file first.", path);
+        try
+        {
+            var output = await MacProcess.RunAsync("/usr/sbin/lsof", "-n", "--", path);
+            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Take(30).ToArray();
+        }
+        catch (InvalidOperationException)
+        {
+            return Array.Empty<string>();
+        }
     }
 
     public async Task<IReadOnlyList<string>> GetBluetoothBatteryAsync()
@@ -119,7 +128,14 @@ public sealed class MacFeatureService : IDisposable
                 && day.TryGetProperty("bs", out var bs))
             {
                 var bsDate = bs.ValueKind == JsonValueKind.String ? bs.GetString()! : bs.ToString();
-                var weekday = day.TryGetProperty("weekday", out var wd) ? wd.ToString() : date.ToString("dddd");
+                if (bs.ValueKind == JsonValueKind.Object
+                    && bs.TryGetProperty("year", out var year)
+                    && bs.TryGetProperty("month", out var month)
+                    && bs.TryGetProperty("day", out var dayNumber))
+                    bsDate = $"{year.GetInt32():0000}-{month.GetInt32():00}-{dayNumber.GetInt32():00}";
+                var weekday = day.TryGetProperty("weekday", out var wd) ? wd.ToString()
+                    : day.TryGetProperty("weekday_en", out var wdEn) ? wdEn.ToString()
+                    : date.ToString("dddd");
                 return new NepaliDateSnapshot(bsDate, weekday);
             }
         }
