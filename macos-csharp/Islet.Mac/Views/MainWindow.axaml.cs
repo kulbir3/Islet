@@ -226,7 +226,7 @@ public partial class MainWindow : Window
         _content.Children.Add(cards);
         var recent = Card("Recently played");
         foreach (var item in _history.OrderByDescending(x => x.StartedAt).Take(20))
-            recent.Children.Add(new TextBlock { Text = $"{'{'}item.StartedAt:g}   •   {'{'}item.Title} — {'{'}item.Artist}   •   {'{'}TimeSpan.FromSeconds(item.Seconds):mm':'ss}", Foreground = Brush("#D3DAE7"), FontSize = 12, Margin = new Thickness(0, 4) });
+            recent.Children.Add(new TextBlock { Text = $"{item.StartedAt:g}   •   {item.Title} — {item.Artist}   •   {TimeSpan.FromSeconds(item.Seconds):mm\:ss}", Foreground = Brush("#D3DAE7"), FontSize = 12, Margin = new Thickness(0, 4) });
         if (_history.Count == 0) recent.Children.Add(Help("Start playing music. Islet will record track time in this list."));
         recent.Children.Add(ActionButton("Export listening history (CSV)", ExportStats));
         _content.Children.Add(recent);
