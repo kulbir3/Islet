@@ -31,7 +31,7 @@ class LyricsRepository(context: Context) {
 
     /** What is saved on disk for a song. Plain data, so Gson can read it back. */
     private class Saved(val lines: List<Line>, val plain: String?, val missingAt: Long? = null, val method: Int? = null)
-    private class Line(val timeMs: Long, val text: String)
+    private class Line(val timeMs: Long, val text: String, val romanized: String? = null)
 
     /**
      * @param key identifies the song, see [keyFor]. A manual search is saved under the same key, so it replaces a bad match.
@@ -51,7 +51,7 @@ class LyricsRepository(context: Context) {
                 readFromDisk(key)?.let { saved ->
                     val missingAt = saved.missingAt
                     if (missingAt == null) {
-                        val result = LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
+                        val result = LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text, it.romanized ?: LyricsRomanizer.romanize(it.text)) }, saved.plain)
                         synchronized(memory) { memory[key] = result }
                         return@withLock result
                     }
@@ -80,7 +80,7 @@ class LyricsRepository(context: Context) {
             when {
                 !result.isEmpty -> {
                     synchronized(memory) { memory[key] = result }
-                    save(key, Saved(result.synced.map { Line(it.timeMs, it.text) }, result.plain))
+                    save(key, Saved(result.synced.map { Line(it.timeMs, it.text, it.romanized) }, result.plain))
                 }
                 !result.failed -> save(key, Saved(emptyList(), null, missingAt = System.currentTimeMillis(), method = SEARCH_METHOD))
             }
