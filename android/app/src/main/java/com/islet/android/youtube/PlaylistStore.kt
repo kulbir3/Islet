@@ -74,6 +74,32 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
         }
     }
 
+    /** Sorts a playlist by title or artist while keeping a stable alphabetical order. */
+    fun sort(id: String, byArtist: Boolean) = mutate { list ->
+        list.map { playlist ->
+            if (playlist.id != id) playlist
+            else {
+                val sorted = if (byArtist) {
+                    playlist.tracks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.artist }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+                } else {
+                    playlist.tracks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.artist })
+                }
+                playlist.copy(tracks = sorted, updatedAt = clock())
+            }
+        }
+    }
+
+    /** Removes duplicate video IDs without changing the order of the remaining songs. */
+    fun removeDuplicates(id: String) = mutate { list ->
+        list.map { playlist ->
+            if (playlist.id != id) playlist
+            else playlist.copy(
+                tracks = playlist.tracks.distinctBy { it.videoId },
+                updatedAt = clock()
+            )
+        }
+    }
+
     fun remove(id: String, videoId: String) = mutate { list ->
         list.map {
             if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.videoId == videoId }, updatedAt = clock()) else it
