@@ -193,7 +193,9 @@ public partial class MainWindow : Window
         {
             _lyricsOutput!.Text = "Searching LRCLIB…";
             var lines = await _lyrics.FindAsync(_lyricSearchArtist?.Text ?? "", _lyricSearchTitle?.Text ?? "", _current.Album, _current.DurationSeconds);
-            _lyricsOutput.Text = lines.Count == 0 ? "No synced lyrics found for this track." : string.Join(Environment.NewLine, lines.Select(x => $"[{x.Time:mm\:ss}]  {x.Text}"));
+            _lyricLines = lines;
+            _lyricsOutput.Text = lines.Count == 0 ? "No synced lyrics found for this track." : "Lyrics loaded. Playback will highlight the current line.";
+            UpdateSyncedLyrics();
         }
         catch (Exception ex) { _lyricsOutput!.Text = "Lyrics lookup failed: " + ex.Message; }
     }
