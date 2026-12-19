@@ -77,7 +77,7 @@ fun IsletApp() {
         }
         while (true) {
             val current = services.player.now.value
-            if (current?.videoId != started.videoId || current.isPlaying.not()) break
+            if (current == null || current.videoId != started.videoId || !current.isPlaying) break
             services.listeningStats.record(current, services.player.positionMs())
             kotlinx.coroutines.delay(1_000)
         }
