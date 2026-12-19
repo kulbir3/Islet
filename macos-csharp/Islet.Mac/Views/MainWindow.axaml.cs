@@ -30,7 +30,6 @@ public partial class MainWindow : Window
     private TextBlock? _islandTitle;
     private TextBlock? _islandArtist;
     private TextBlock? _timerLabel;
-    private TextBlock? _dateLabel;
     private StackPanel? _content;
     private Slider? _volume;
     private TextBox? _lyricSearchArtist;
@@ -46,7 +45,6 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _countdown.Tick += (_, _) => UpdateCountdown();
         OpenPage("Overview");
-        if (_settings.ShowIsland) ToggleIsland();
         _poll.Start();
         _clock.Start();
         RefreshMediaAsync();
@@ -79,8 +77,9 @@ public partial class MainWindow : Window
         titleStack.Children.Add(new TextBlock { Text = "ISLET  /  MACOS", FontSize = 10, FontWeight = FontWeight.Bold, Foreground = Brush("#8793AA"), LetterSpacing = 2 });
         titleStack.Children.Add(new TextBlock { Text = "Desktop companion", FontSize = 24, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White });
         top.Children.Add(titleStack);
-        _dateLabel = new TextBlock { Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm"), Foreground = Brush("#9CA7BA"), VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(_dateLabel, 1); top.Children.Add(_dateLabel);
+        var date = new TextBlock { Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm"), Foreground = Brush("#9CA7BA"), VerticalAlignment = VerticalAlignment.Center };
+        date.Name = "HeaderDate";
+        Grid.SetColumn(date, 1); top.Children.Add(date);
         right.Children.Add(top);
 
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -289,7 +288,7 @@ public partial class MainWindow : Window
         {
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 4) };
             row.Children.Add(new TextBlock { Text = Path.GetFileName(file), Foreground = Brush("#DCE2ED"), VerticalAlignment = VerticalAlignment.Center });
-            var open = ActionButton("Open", async () => { await MacProcess.RunAsync("/usr/bin/open", file); });
+            var open = ActionButton("Open", async () => await MacProcess.RunAsync("/usr/bin/open", file));
             Grid.SetColumn(open, 1); row.Children.Add(open); card.Children.Add(row);
         }
         _content.Children.Add(card);
@@ -381,10 +380,10 @@ public partial class MainWindow : Window
     {
         var found = _history.FirstOrDefault(x => x.Title == info.Title && x.Artist == info.Artist && x.StartedAt.Date == DateTime.Today);
         if (found == null)
+        {
             _history.Insert(0, new ListeningEntry { Title = info.Title, Artist = info.Artist, Album = info.Album, StartedAt = DateTime.Now, Plays = 1 });
-        else
-            found.Plays++;
-        SaveStats();
+            SaveStats();
+        }
     }
 
     private void RecordSeconds(NowPlayingInfo info)
@@ -420,7 +419,7 @@ public partial class MainWindow : Window
             Width = 340, Height = 72, CanResize = false, Topmost = true,
             SystemDecorations = SystemDecorations.None, ShowInTaskbar = false,
             Background = Brush("#050609"), TransparencyLevelHint = new[] { WindowTransparencyLevel.Mica, WindowTransparencyLevel.None },
-            Content = new Border { Background = Brush("#050609"), CornerRadius = new CornerRadius(24), Child = stack }, WindowStartupLocation = WindowStartupLocation.Manual
+            CornerRadius = new CornerRadius(24), Content = stack, WindowStartupLocation = WindowStartupLocation.Manual
         };
         window.Position = new PixelPoint((int)((Screens.Primary?.Bounds.Width ?? 1440) / 2 - 170), 10);
         window.Closed += (_, _) => _islandWindow = null;
@@ -430,8 +429,9 @@ public partial class MainWindow : Window
 
     private void UpdateClock()
     {
-        if (_dateLabel != null) _dateLabel.Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm");
+        if (FindDateText() is { } date) date.Text = DateTime.Now.ToString("ddd, dd MMM  •  HH:mm");
     }
+    private TextBlock? FindDateText() => this.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(x => x.Name == "HeaderDate");
 
     private void ExportStats()
     {
@@ -447,6 +447,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus(ex.Message); }
     }
 
+    private void UpdateCountdown() { }
     private int TodaySeconds() => _history.Where(x => x.StartedAt.Date == DateTime.Today).Sum(x => x.Seconds);
     private void SaveStats() => AppStore.Save(AppStore.StatsPath, _history);
     private void SaveClipboard() => AppStore.Save(AppStore.ClipboardPath, _clipboard);
