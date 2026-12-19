@@ -29,6 +29,7 @@ import com.islet.android.youtube.YoutubeIds
  * player's, so the island picks it up on its own.
  */
 /** Islet playback engine with audio effects, loudness normalization and transition controls. */
+// CI verification branch: validates the integrated audio feature set.
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var audioEffects: AudioEffectsController? = null
