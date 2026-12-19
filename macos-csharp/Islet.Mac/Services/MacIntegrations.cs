@@ -31,13 +31,21 @@ public sealed class MacIntegrations
         var file = Path.Combine(folder, "com.islet.mac.plist");
         if (!enabled) { if (File.Exists(file)) File.Delete(file); return; }
         Directory.CreateDirectory(folder);
-        var app = Environment.ProcessPath ?? "";
+        var executable = Environment.ProcessPath ?? "";
+        var arguments = new List<string> { executable };
+        if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            var assembly = System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            if (!string.IsNullOrWhiteSpace(assembly)) arguments.Add(assembly);
+        }
+        var programArguments = string.Join("", arguments.Select(x =>
+            $"<string>{System.Security.SecurityElement.Escape(x)}</string>"));
         var plist = $"""
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
             <plist version="1.0"><dict>
             <key>Label</key><string>com.islet.mac</string>
-            <key>ProgramArguments</key><array><string>{System.Security.SecurityElement.Escape(app)}</string></array>
+            <key>ProgramArguments</key><array>{programArguments}</array>
             <key>RunAtLoad</key><true/>
             </dict></plist>
             """;
