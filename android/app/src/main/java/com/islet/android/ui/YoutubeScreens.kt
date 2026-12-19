@@ -202,6 +202,9 @@ internal fun SongRow(
 ) {
     val context = LocalContext.current
     val player = remember(context) { YoutubeServices.get(context).player }
+    val favoritesStore = remember(context) { YoutubeServices.get(context).favorites }
+    val likedSongs by favoritesStore.songs.collectAsStateWithLifecycle()
+    val isLiked = likedSongs.any { it.videoId == song.videoId }
     var menuOpen by remember(song.videoId) { mutableStateOf(false) }
     var showInfo by remember(song.videoId) { mutableStateOf(false) }
     Row(
@@ -248,6 +251,10 @@ internal fun SongRow(
                 DropdownMenuItem(text = { Text("Play next") }, onClick = { menuOpen = false; player.playNext(song) })
                 DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menuOpen = false; player.addToQueue(song) })
                 DropdownMenuItem(text = { Text("Download") }, onClick = { menuOpen = false; onDownload() })
+                DropdownMenuItem(
+                    text = { Text(if (isLiked) "Remove from liked songs" else "Add to liked songs") },
+                    onClick = { menuOpen = false; favoritesStore.toggle(song) }
+                )
                 DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
                     menuOpen = false
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${song.videoId}")))
