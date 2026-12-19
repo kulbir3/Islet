@@ -29,8 +29,10 @@ public partial class MainWindow : Window
     private DateTime? _timerEnds;
     private int _timerSeconds;
     private TextBlock? _status;
-    private TextBlock? _islandTitle;
-    private TextBlock? _islandArtist;
+    private TextBlock? _previewTitle;
+    private TextBlock? _previewArtist;
+    private TextBlock? _overlayTitle;
+    private TextBlock? _overlayArtist;
     private TextBlock? _timerLabel;
     private StackPanel? _content;
     private Slider? _volume;
@@ -124,9 +126,9 @@ public partial class MainWindow : Window
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("48,*,Auto"), ColumnSpacing = 14 };
         row.Children.Add(new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Background = Brush("#252B38"), Child = CenterText("♫", 22, "#FFFFFF") });
         var song = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        _islandTitle = new TextBlock { Text = _current.Title, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, FontSize = 15 };
-        _islandArtist = new TextBlock { Text = _current.Artist, Foreground = Brush("#A2AEC2"), FontSize = 12 };
-        song.Children.Add(_islandTitle); song.Children.Add(_islandArtist);
+        _previewTitle = new TextBlock { Text = _current.Title, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold, FontSize = 15 };
+        _previewArtist = new TextBlock { Text = _current.Artist, Foreground = Brush("#A2AEC2"), FontSize = 12 };
+        song.Children.Add(_previewTitle); song.Children.Add(_previewArtist);
         Grid.SetColumn(song, 1); row.Children.Add(song);
         var playing = new TextBlock { Text = "●", Foreground = Brush("#78D6A4"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(playing, 2); row.Children.Add(playing);
@@ -277,6 +279,7 @@ public partial class MainWindow : Window
 
     private async Task CaptureClipboardAsync()
     {
+        if (!_settings.ClipboardHistory) { SetStatus("Clipboard history is disabled in Settings."); return; }
         try
         {
             var text = await _mac.ReadClipboardAsync();
@@ -401,7 +404,7 @@ public partial class MainWindow : Window
 
     private void RecordSeconds(NowPlayingInfo info)
     {
-        var entry = _history.FirstOrDefault(x => x.Title == info.Title && x.Artist == info.Artist);
+        var entry = _history.FirstOrDefault(x => x.Title == info.Title && x.Artist == info.Artist && x.StartedAt.Date == DateTime.Today);
         if (entry == null) { RecordTrack(info); entry = _history.FirstOrDefault(x => x.Title == info.Title && x.Artist == info.Artist); }
         if (entry != null)
         {
@@ -440,8 +443,10 @@ public partial class MainWindow : Window
 
     private void UpdateIslandText()
     {
-        if (_islandTitle != null) _islandTitle.Text = _current.Title;
-        if (_islandArtist != null) _islandArtist.Text = _current.Artist;
+        if (_previewTitle != null) _previewTitle.Text = _current.Title;
+        if (_previewArtist != null) _previewArtist.Text = _current.Artist;
+        if (_overlayTitle != null) _overlayTitle.Text = _current.Title;
+        if (_overlayArtist != null) _overlayArtist.Text = _current.Artist;
     }
 
     private void ToggleIsland()
@@ -465,7 +470,7 @@ public partial class MainWindow : Window
         window.Position = new PixelPoint((int)((Screens.Primary?.Bounds.Width ?? 1440) / 2 - 170), 10);
         window.Closed += (_, _) => _islandWindow = null;
         _islandWindow = window; window.Show();
-        _islandTitle = title; _islandArtist = artist;
+        _overlayTitle = title; _overlayArtist = artist;
     }
 
     private void UpdateClock()
