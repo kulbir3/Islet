@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.islet.android.youtube.YoutubeDataSource
 import com.islet.android.youtube.YoutubeIds
 
@@ -60,17 +61,26 @@ class PlaybackService : MediaSessionService() {
             registerReceiver(effectsReceiver, android.content.IntentFilter(AudioEffectsController.ACTION_APPLY))
         }
         var fadeInStartedAt = 0L
+        var replayGainMultiplier = 1f
         // Fade the current item out and the next item in. This is a smooth single-player
         // transition; it does not mix two tracks at the same time.
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
                 val prefs = getSharedPreferences("islet_playback", MODE_PRIVATE)
+                val uri = mediaItem?.localConfiguration?.uri
+                serviceScope.launch {
+                    replayGainMultiplier = if (uri != null) {
+                        withContext(Dispatchers.IO) {
+                            com.islet.android.youtube.ReplayGainManager.volumeMultiplier(this@PlaybackService, uri)
+                        }
+                    } else 1f
+                }
                 if (prefs.getBoolean("fade_enabled", false)) {
                     player.volume = 0f
                     fadeInStartedAt = SystemClock.elapsedRealtime()
                 } else {
-                    player.volume = 1f
                     fadeInStartedAt = 0L
+                    player.volume = replayGainMultiplier
                 }
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -92,18 +102,19 @@ class PlaybackService : MediaSessionService() {
                 val enabled = prefs.getBoolean("fade_enabled", false)
                 val fadeMs = prefs.getInt("fade_duration_ms", 2500).toLong().coerceIn(250L, 8000L)
                 if (!enabled) {
-                    player.volume = 1f
+                    player.volume = replayGainMultiplier
                     fadeInStartedAt = 0L
                 } else if (player.isPlaying) {
                     val now = SystemClock.elapsedRealtime()
                     val fadeInElapsed = if (fadeInStartedAt == 0L) fadeMs else now - fadeInStartedAt
                     val duration = player.duration
                     val remaining = if (duration > 0 && duration != C.TIME_UNSET) duration - player.currentPosition else Long.MAX_VALUE
-                    player.volume = when {
+                    val fadeFactor = when {
                         fadeInStartedAt != 0L && fadeInElapsed < fadeMs -> (fadeInElapsed.toFloat() / fadeMs).coerceIn(0f, 1f)
                         remaining in 0..fadeMs -> (remaining.toFloat() / fadeMs).coerceIn(0f, 1f)
                         else -> 1f
                     }
+                    player.volume = replayGainMultiplier * fadeFactor
                     if (fadeInStartedAt != 0L && fadeInElapsed >= fadeMs) fadeInStartedAt = 0L
                 }
                 delay(80)
