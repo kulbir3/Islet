@@ -30,6 +30,7 @@ object IsletBackupManager {
                     is Int -> values.put(key, JSONObject().put("type", "int").put("value", value))
                     is Long -> values.put(key, JSONObject().put("type", "long").put("value", value))
                     is Float -> values.put(key, JSONObject().put("type", "float").put("value", value.toDouble()))
+                    is Set<*> -> values.put(key, JSONObject().put("type", "string_set").put("value", org.json.JSONArray(value.filterIsInstance<String>())))
                 }
             }
             data.put(name, values)
@@ -71,6 +72,10 @@ object IsletBackupManager {
                     "int" -> editor.putInt(key, item.getInt("value"))
                     "long" -> editor.putLong(key, item.getLong("value"))
                     "float" -> editor.putFloat(key, item.getDouble("value").toFloat())
+                    "string_set" -> {
+                        val array = item.getJSONArray("value")
+                        editor.putStringSet(key, (0 until array.length()).map { array.getString(it) }.toSet())
+                    }
                     else -> error("Unsupported preference type")
                 }
                 restored++
