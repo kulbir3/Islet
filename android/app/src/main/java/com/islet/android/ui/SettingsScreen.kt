@@ -411,6 +411,54 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("This is a fade transition, not overlapping playback.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        item(key = "playback_controls") {
+            val playbackPrefs = remember(context) {
+                context.getSharedPreferences("islet_playback", android.content.Context.MODE_PRIVATE)
+            }
+            var speed by remember { mutableStateOf(playbackPrefs.getFloat("playback_speed", 1f)) }
+            var timerEnd by remember { mutableStateOf(playbackPrefs.getLong("sleep_timer_end_at", 0L)) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Playback speed", style = MaterialTheme.typography.titleMedium)
+                Text("${"%.2f".format(speed)}×", style = MaterialTheme.typography.bodySmall, color = IsletColors.Accent)
+                Slider(
+                    value = speed,
+                    onValueChange = {
+                        speed = it
+                        playbackPrefs.edit().putFloat("playback_speed", it).apply()
+                        com.islet.android.AudioEffectsController.notifyService(context)
+                    },
+                    valueRange = 0.5f..2f
+                )
+                Text("Sleep timer", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 45, 60).forEach { minutes ->
+                        PillChip("${minutes}m", false, {
+                            timerEnd = System.currentTimeMillis() + minutes * 60_000L
+                            playbackPrefs.edit().putLong("sleep_timer_end_at", timerEnd).apply()
+                        })
+                    }
+                }
+                if (timerEnd > System.currentTimeMillis()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Timer set for ${((timerEnd - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1)} min",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = {
+                            timerEnd = 0L
+                            playbackPrefs.edit().remove("sleep_timer_end_at").apply()
+                        }) { Text("Cancel") }
+                    }
+                } else {
+                    Text("Playback will pause when the timer ends.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         item(key = "replaygain") {
             val playbackPrefs = remember(context) {
                 context.getSharedPreferences("islet_playback", android.content.Context.MODE_PRIVATE)
