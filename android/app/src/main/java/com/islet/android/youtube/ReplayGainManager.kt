@@ -22,7 +22,7 @@ object ReplayGainManager {
         val albumMode = prefs.getBoolean("replaygain_album_mode", false)
         val gain = (if (albumMode) values.albumDb ?: values.trackDb else values.trackDb ?: values.albumDb) ?: return 1f
         val preamp = prefs.getFloat("replaygain_preamp_db", 0f).coerceIn(-12f, 12f)
-        return 10f.pow((gain + preamp) / 20f).coerceIn(0f, 2f)
+        return 10f.pow((gain + preamp) / 20f).coerceIn(0f, 1f)
     }
 
     private fun read(context: Context, uri: Uri): Values? {
