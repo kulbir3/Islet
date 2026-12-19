@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Islet.Mac.Services;
@@ -13,6 +14,7 @@ public partial class MainWindow : Window
 {
     private readonly MacMediaController _media = new();
     private readonly LyricsService _lyrics = new();
+    private readonly ArtworkService _artwork = new();
     private readonly MacIntegrations _mac = new();
     private AppSettings _settings = AppStore.Load(AppStore.SettingsPath, new AppSettings());
     private List<ListeningEntry> _history = AppStore.Load(AppStore.StatsPath, new List<ListeningEntry>());
@@ -35,6 +37,8 @@ public partial class MainWindow : Window
     private TextBox? _lyricSearchArtist;
     private TextBox? _lyricSearchTitle;
     private TextBlock? _lyricsOutput;
+    private Image? _artworkImage;
+    private IReadOnlyList<LyricLine> _lyricLines = Array.Empty<LyricLine>();
     private Window? _islandWindow;
 
     public MainWindow()
@@ -152,6 +156,9 @@ public partial class MainWindow : Window
     {
         _content!.Children.Add(Heading("Now Playing", "Music controls, lyrics and playback details."));
         var card = Card("Current track");
+        _artworkImage = new Image { Width = 180, Height = 180, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Left };
+        card.Children.Add(_artworkImage);
+        _ = LoadArtworkAsync(_current.Artist, _current.Title);
         card.Children.Add(new TextBlock { Text = _current.Title, FontSize = 25, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
         card.Children.Add(new TextBlock { Text = $"{_current.Artist}  •  {_current.Album}", Foreground = Brush("#A6B1C3") });
         card.Children.Add(new TextBlock { Text = $"{_current.Player}  •  {(_current.IsPlaying ? "Playing" : "Paused")}", Foreground = Brush("#8B9CFF"), FontSize = 12 });
@@ -359,6 +366,8 @@ public partial class MainWindow : Window
             {
                 _current = info;
                 _activePlayer = info.Player;
+                _lyricLines = Array.Empty<LyricLine>();
+                _ = LoadArtworkAsync(info.Artist, info.Title);
                 if (_settings.SaveListeningStats) RecordTrack(info);
                 if (_settings.Notifications && _settings.ShowIsland)
                     try { await _mac.NotifyAsync("Now playing", $"{info.Title} — {info.Artist}"); } catch { }
@@ -370,6 +379,7 @@ public partial class MainWindow : Window
                 _current = info;
                 if (_settings.SaveListeningStats && info.IsPlaying) RecordSeconds(info);
                 UpdateIslandText();
+                UpdateSyncedLyrics();
             }
             if (_status != null) _status.Text = info.HasTrack ? $"{info.Player} connected • {(info.IsPlaying ? "Playing" : "Paused")}" : "No active music player";
         }
@@ -395,6 +405,34 @@ public partial class MainWindow : Window
             entry.Seconds += 2;
             if (DateTime.Now - _lastStatsWrite > TimeSpan.FromSeconds(20)) { SaveStats(); _lastStatsWrite = DateTime.Now; }
         }
+    }
+
+
+    private async Task LoadArtworkAsync(string artist, string title)
+    {
+        try
+        {
+            var path = await _artwork.FindAsync(artist, title);
+            if (path != null && _artworkImage != null && File.Exists(path))
+                _artworkImage.Source = new Bitmap(path);
+        }
+        catch { /* Artwork is optional; the track controls remain usable without it. */ }
+    }
+
+    private void UpdateSyncedLyrics()
+    {
+        if (_lyricsOutput == null || _lyricLines.Count == 0) return;
+        var index = -1;
+        for (var i = 0; i < _lyricLines.Count; i++)
+        {
+            if (_lyricLines[i].Time.TotalSeconds <= _current.PositionSeconds) index = i;
+            else break;
+        }
+        var start = Math.Max(0, index);
+        var end = Math.Min(_lyricLines.Count, start + 4);
+        _lyricsOutput.Text = string.Join(Environment.NewLine,
+            _lyricLines.Skip(start).Take(end - start).Select((line, offset) =>
+                (start + offset == index ? "▶  " : "   ") + line.Text));
     }
 
     private void UpdateIslandText()
