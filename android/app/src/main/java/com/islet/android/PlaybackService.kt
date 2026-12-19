@@ -28,6 +28,7 @@ import com.islet.android.youtube.YoutubeIds
  * Plays YouTube Music tracks and downloaded files. Its media session shows up like any other
  * player's, so the island picks it up on its own.
  */
+/** Islet playback engine with audio effects, loudness normalization and transition controls. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var audioEffects: AudioEffectsController? = null
