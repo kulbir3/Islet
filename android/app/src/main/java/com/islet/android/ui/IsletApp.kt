@@ -69,6 +69,14 @@ fun IsletApp() {
     val activeCount by library.activeDownloads.collectAsStateWithLifecycle()
     val now by services.player.now.collectAsStateWithLifecycle()
     val tint = rememberCoverColor(now?.artworkUrl)
+
+    LaunchedEffect(now?.videoId, now?.isPlaying) {
+        while (true) {
+            val current = services.player.now.value
+            if (current?.isPlaying == true) services.listeningStats.record(current, services.player.positionMs())
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text) } }
@@ -141,6 +149,7 @@ fun IsletApp() {
                         onAddToPlaylist = { songToAdd = it }
                     )
                     current == "settings" -> SettingsScreen(onBack = { overlay = null })
+                    current == "wrapped" -> ListeningWrappedScreen(stats = services.listeningStats, onBack = { overlay = null })
                     current != null && current.startsWith("playlist:") -> PlaylistScreen(
                         id = current.removePrefix("playlist:"),
                         onBack = { overlay = null },
@@ -188,6 +197,7 @@ fun IsletApp() {
                         onOpenPlaylist = { overlay = "playlist:$it" },
                         onOpenDownloads = { overlay = "downloads" },
                         onOpenSettings = { overlay = "settings" },
+                        onOpenWrapped = { overlay = "wrapped" },
                         onOpenAlbum = { overlay = "album:$it" },
                         onOpenArtist = { overlay = "artist:$it" },
                         onOpenSearch = { tab = 1 },
