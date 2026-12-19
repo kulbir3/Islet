@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
 import java.util.UUID
 
-/** A playlist you made. Tracks are kept in the order they were added. */
+/** A playlist you made. Tracks keep the custom order chosen by the user. */
 data class Playlist(
     val id: String,
     val name: String,
@@ -58,6 +58,20 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
             }
         }
         return added
+    }
+
+    /** Moves a track to another position while preserving the other tracks' order. */
+    fun move(id: String, from: Int, to: Int) = mutate { list ->
+        list.map { playlist ->
+            if (playlist.id != id || from !in playlist.tracks.indices || to !in playlist.tracks.indices || from == to) {
+                playlist
+            } else {
+                val tracks = playlist.tracks.toMutableList()
+                val item = tracks.removeAt(from)
+                tracks.add(to, item)
+                playlist.copy(tracks = tracks, updatedAt = clock())
+            }
+        }
     }
 
     fun remove(id: String, videoId: String) = mutate { list ->
