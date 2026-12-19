@@ -13,7 +13,7 @@ import org.json.JSONObject
 object IsletBackupManager {
     private const val FORMAT = "islet-android-backup"
     private const val VERSION = 1
-    private val stores = listOf("islet", "islet_playlists", "islet_favorites", "islet_listening_stats", "islet_lyrics")
+    private val stores = listOf("islet", "islet_playlists", "islet_favorites", "islet_listening_stats", "islet_lyrics", "islet_song_settings")
 
     fun export(context: Context, uri: Uri): Result<Int> = runCatching {
         val root = JSONObject()
