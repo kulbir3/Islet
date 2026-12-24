@@ -6,7 +6,12 @@ data class YtSong(
     val title: String,
     val artist: String,
     val thumbnailUrl: String?,
-    val durationMs: Long
+    val durationMs: Long,
+    /** Set for a song that is only on this phone: the content:// address of its file. [videoId] is then the file's address. */
+    val localUri: String? = null,
+    /** The file's number in the phone's music storage, for the picture inside it. 0 when not a local song. */
+    val mediaId: Long = 0L,
+    val modifiedAtMs: Long = 0L
 )
 
 /** A public playlist with its tracks. [isTruncated] is true when the playlist was longer than what was loaded. */

@@ -97,6 +97,32 @@ class LyricsRepository(context: Context) {
         return LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
     }
 
+    /** The text of a song's saved lyrics for editing: timed lines as [mm:ss.xx] text, or the plain text. */
+    fun savedText(key: String): String {
+        val result = saved(key) ?: return ""
+        if (result.synced.isNotEmpty()) {
+            return result.synced.joinToString("\n") { line ->
+                val total = line.timeMs / 10
+                "[%02d:%02d.%02d]%s".format(total / 6000, (total / 100) % 60, total % 100, line.text)
+            }
+        }
+        return result.plain.orEmpty()
+    }
+
+    /** Saves lyrics typed or pasted by hand: timed when the text has [mm:ss.xx] stamps, otherwise plain. Empty text forgets them. */
+    fun saveManual(key: String, text: String) {
+        val trimmed = text.trim()
+        synchronized(memory) { memory.remove(key) }
+        if (trimmed.isEmpty()) {
+            runCatching { fileFor(key).delete() }
+            return
+        }
+        val synced = LyricsService.parse(trimmed)
+        val result = if (synced.isNotEmpty()) LyricsResult(synced, null) else LyricsResult(emptyList(), trimmed)
+        synchronized(memory) { memory[key] = result }
+        save(key, Saved(synced.map { Line(it.timeMs, it.text, it.romanized) }, result.plain))
+    }
+
     /** Clears saved lyrics and per-song timing offsets from this device. */
     fun clearCache() {
         runCatching { directory.deleteRecursively() }

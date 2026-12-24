@@ -76,6 +76,7 @@ import com.islet.android.youtube.SongSort
 import com.islet.android.youtube.SortKey
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.YtSong
+import com.islet.android.youtube.toSong
 import kotlinx.coroutines.launch
 
 /** The Library sections, in the order of the chips. */
@@ -445,100 +446,23 @@ internal fun LocalSongRow(
     }
 }
 
-/** The three-dot button. Only songs that came from YouTube can go in a playlist. */
+/** The three-dot button. It opens the song sheet, like PixelPlay's. */
 @Composable
 internal fun SongMenu(song: LocalSong, onAddToPlaylist: (YtSong) -> Unit, size: Int = 40) {
-    val context = LocalContext.current
-    val player = remember(context) { YoutubeServices.get(context).player }
-    val favoritesStore = remember(context) { YoutubeServices.get(context).favorites }
-    val likedSongs by favoritesStore.songs.collectAsStateWithLifecycle()
-    val yt = song.videoId?.let { YtSong(it, song.title, song.artist, song.artwork?.takeIf { a -> a.startsWith("http") }, song.durationMs) }
-    var open by remember { mutableStateOf(false) }
-    var showInfo by remember(song.key) { mutableStateOf(false) }
-    var showSettings by remember(song.key) { mutableStateOf(false) }
-    val songSettings = remember(song.key) { context.getSharedPreferences("islet_song_settings", android.content.Context.MODE_PRIVATE) }
-    var hiddenFromLibrary by remember(song.key) { mutableStateOf(songSettings.getStringSet("hidden_songs", emptySet())?.contains(song.key) == true) }
-    Box {
-        CircleButton(onClick = { open = true }, size = size.dp) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(20.dp))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Play next") }, onClick = {
-                open = false
-                if (yt != null) player.playNext(yt) else player.playNextLocal(song)
-            })
-            DropdownMenuItem(text = { Text("Add to queue") }, onClick = {
-                open = false
-                if (yt != null) player.addToQueue(yt) else player.addLocalToQueue(song)
-            })
-            DropdownMenuItem(
-                text = { Text("Add to playlist") },
-                enabled = yt != null,
-                onClick = { open = false; yt?.let(onAddToPlaylist) }
-            )
-            if (yt != null) {
-                val liked = likedSongs.any { it.videoId == yt.videoId }
-                DropdownMenuItem(
-                    text = { Text(if (liked) "Remove from liked songs" else "Add to liked songs") },
-                    onClick = { open = false; favoritesStore.toggle(yt) }
-                )
-            }
-            if (yt != null) {
-                DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
-                    open = false
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${yt.videoId}")))
-                })
-            }
-            DropdownMenuItem(text = { Text("Song settings") }, onClick = { open = false; showSettings = true })
-            DropdownMenuItem(text = { Text("Song info") }, onClick = { open = false; showInfo = true })
-            DropdownMenuItem(text = { Text("Share") }, onClick = {
-                open = false
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}\n${song.uri}")
-                }
-                context.startActivity(Intent.createChooser(share, "Share song"))
-            })
-        }
+    var open by remember(song.key) { mutableStateOf(false) }
+    var editing by remember(song.key) { mutableStateOf(false) }
+    CircleButton(onClick = { open = true }, size = size.dp) {
+        Icon(Icons.Rounded.MoreVert, contentDescription = "More options", modifier = Modifier.size(20.dp))
     }
-    if (showSettings) {
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            containerColor = IsletColors.Card,
-            title = { Text("Song settings") },
-            text = {
-                Column {
-                    Text("Control how this song appears in your Islet library. This does not delete the audio file.")
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Hide from Library", modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = hiddenFromLibrary,
-                            onCheckedChange = { hide ->
-                                hiddenFromLibrary = hide
-                                val current = songSettings.getStringSet("hidden_songs", emptySet()).orEmpty().toMutableSet()
-                                if (hide) current.add(song.key) else current.remove(song.key)
-                                songSettings.edit().putStringSet("hidden_songs", current).apply()
-                                YoutubeServices.get(context).localMusic.refresh()
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done") } }
+    if (open) {
+        SongOptionsSheet(
+            song = SheetSong(song.toSong(), song, song.album),
+            onDismiss = { open = false },
+            onAddToPlaylist = onAddToPlaylist,
+            onEdit = { open = false; editing = true }
         )
     }
-    if (showInfo) {
-        AlertDialog(
-            onDismissRequest = { showInfo = false },
-            containerColor = IsletColors.Card,
-            title = { Text(song.title) },
-            text = { Text("Artist: ${song.artistLabel}\nAlbum: ${song.albumLabel}\nDuration: ${formatDuration(song.durationMs) ?: "Unknown"}\nFile: ${song.uri}") },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Close") } }
-        )
-    }
+    if (editing) SongEditorDialog(song) { editing = false }
 }
 
 @Composable

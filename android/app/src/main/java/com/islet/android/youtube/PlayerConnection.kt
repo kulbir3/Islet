@@ -53,24 +53,8 @@ class PlayerConnection(private val context: Context) {
      */
     fun playSongs(songs: List<YtSong>, index: Int) {
         if (songs.isEmpty()) return
-        val store = YoutubeServices.get(context).store
-        val items = songs.map { song ->
-            val file = store.get(song.videoId)?.takeIf { it.state == DownloadState.DONE }?.fileUri
-            val uri = file ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
-            MediaItem.Builder()
-                .setMediaId(song.videoId)
-                .setUri(Uri.parse(uri))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
-                        .setAlbumTitle("YouTube Music")
-                        .setArtworkUri(song.thumbnailUrl?.let { Uri.parse(it) })
-                        .setDurationMs(song.durationMs.takeIf { it > 0 })
-                        .build()
-                )
-                .build()
-        }
+        val items = songs.map { queueItem(it) }
+        prefetchCovers(songs.drop(index.coerceAtLeast(0)).take(4))
         withController { c ->
             c.setMediaItems(items, index.coerceIn(0, items.lastIndex), 0L)
             c.prepare()
@@ -199,6 +183,8 @@ class PlayerConnection(private val context: Context) {
     }
 
     private fun queueItem(song: YtSong): MediaItem {
+        // A song that is only on this phone plays from its file, like any other local song
+        song.localUri?.let { return localQueueItem(song.asLocal(it)) }
         val file = YoutubeServices.get(context).store.get(song.videoId)
             ?.takeIf { it.state == DownloadState.DONE }?.fileUri
         val uri = file ?: (YoutubeIds.PLAYBACK_URI_SCHEME + "://" + song.videoId)
@@ -216,6 +202,22 @@ class PlayerConnection(private val context: Context) {
             )
             .build()
     }
+
+    private fun YtSong.asLocal(uri: String) = LocalSong(
+        key = videoId, uri = uri, title = title, artist = artist, album = "", durationMs = durationMs,
+        addedAtMs = 0L, videoId = null, artwork = thumbnailUrl, mediaId = mediaId, modifiedAtMs = modifiedAtMs
+    )
+
+    /** Reads the pictures inside the next local songs' files, so the lock screen has them when each starts. */
+    private fun prefetchCovers(songs: List<YtSong>) {
+        val art = songs.mapNotNull { it.songArt }
+        if (art.isEmpty()) return
+        val store = YoutubeServices.get(context).artwork
+        YoutubeServices.get(context).appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            art.forEach { runCatching { store.get(it) } }
+        }
+    }
+
     fun previous() = withController { c -> c.seekToPreviousMediaItem() }
 
     private fun withController(block: (MediaController) -> Unit) {

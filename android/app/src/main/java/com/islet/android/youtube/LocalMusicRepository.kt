@@ -48,7 +48,8 @@ class LocalMusicRepository(
     private val context: Context,
     private val store: YoutubeDownloadStore,
     scope: CoroutineScope,
-    private val http: OkHttpClient
+    private val http: OkHttpClient,
+    private val edits: SongEditStore
 ) {
     sealed interface State {
         data object Loading : State
@@ -192,20 +193,24 @@ class LocalMusicRepository(
                 val uri = ContentUris.withAppendedId(collection, id).toString()
                 // A downloaded song has its cover saved. Any other song shows the picture inside its own file.
                 val saved = record?.artworkPath?.takeIf { File(it).isFile } ?: record?.thumbnailUrl
+                val key = record?.videoId ?: uri
+                // What the song was changed to in Islet's Edit song screen
+                val edit = edits.get(key)
                 songs += LocalSong(
-                    key = record?.videoId ?: uri,
+                    key = key,
                     uri = uri,
-                    title = names.title,
-                    artist = names.artist,
-                    album = album,
+                    title = edit?.title?.takeIf { it.isNotBlank() } ?: names.title,
+                    artist = edit?.artist?.takeIf { it.isNotBlank() } ?: names.artist,
+                    album = edit?.album?.takeIf { it.isNotBlank() } ?: album,
                     durationMs = duration,
                     addedAtMs = if (added > 0) added else if (modified > 0) modified else record?.updatedAt ?: 0L,
                     videoId = record?.videoId,
-                    artwork = saved,
+                    artwork = edit?.cover?.takeIf { File(it).isFile } ?: saved,
                     mediaId = id,
                     modifiedAtMs = modified,
                     folderPath = cursor.getString(8).orEmpty(),
-                    genres = genresByMediaId[id].orEmpty().distinct()
+                    genres = edit?.genre?.takeIf { it.isNotBlank() }?.let { listOf(it) }
+                        ?: genresByMediaId[id].orEmpty().distinct()
                 )
             }
         }

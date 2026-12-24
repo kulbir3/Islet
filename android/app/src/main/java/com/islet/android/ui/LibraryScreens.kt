@@ -1,5 +1,9 @@
 package com.islet.android.ui
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.islet.android.youtube.YoutubeServices
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -122,11 +126,25 @@ fun PlaylistScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
 
     if (playlist == null) {
         // Deleted, or never existed
         LaunchedEffect(Unit) { onBack() }
         return
+    }
+
+    if (adding) {
+        SongPickerSheet(
+            alreadyIn = playlist.tracks.map { it.videoId }.toSet(),
+            onDismiss = { adding = false },
+            onConfirm = { songs ->
+                adding = false
+                val added = YoutubeServices.get(appContext).playlists.add(playlist.id, songs)
+                onMessage(if (added == 1) "Added 1 song" else "Added $added songs")
+            }
+        )
     }
 
     Column(
@@ -155,17 +173,25 @@ fun PlaylistScreen(
             }
         }
 
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             AccentPill("Play", Icons.Rounded.PlayArrow) { if (playlist.tracks.isNotEmpty()) vm.play(playlist.tracks, 0) }
             SoftPill("Shuffle", Icons.Rounded.Shuffle) { if (playlist.tracks.isNotEmpty()) vm.play(playlist.tracks.shuffled(), 0) }
-            SoftPill("Download", Icons.Rounded.Download) { if (playlist.tracks.isNotEmpty()) vm.downloadAll(playlist.tracks, onMessage) }
+            SoftPill("Add songs", Icons.Rounded.Add) { adding = true }
+            SoftPill("Download", Icons.Rounded.Download) {
+                // Songs that are already on the phone have nothing to download
+                val online = playlist.tracks.filter { it.localUri == null }
+                if (online.isNotEmpty()) vm.downloadAll(online, onMessage)
+            }
         }
 
         Box(
             Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)
         ) {
             if (playlist.tracks.isEmpty()) {
-                Centered("This playlist is empty. Use the playlist button next to a song to add it.")
+                Centered("This playlist is empty. Tap Add songs, or use the playlist button next to a song.")
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)) {
                     items(playlist.tracks.size, key = { playlist.tracks[it].videoId }) { index ->

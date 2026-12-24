@@ -73,6 +73,8 @@ import com.islet.android.R
 import com.islet.android.youtube.DownloadRecord
 import com.islet.android.youtube.DownloadState
 import com.islet.android.youtube.YtSong
+import com.islet.android.youtube.cover
+import com.islet.android.youtube.LocalMusicRepository
 import com.islet.android.youtube.YoutubeServices
 import com.islet.android.youtube.toSong
 
@@ -207,6 +209,7 @@ internal fun SongRow(
     val likedSongs by favoritesStore.songs.collectAsStateWithLifecycle()
     val isLiked = likedSongs.any { it.videoId == song.videoId }
     var menuOpen by remember(song.videoId) { mutableStateOf(false) }
+    var editing by remember(song.videoId) { mutableStateOf(false) }
     var showInfo by remember(song.videoId) { mutableStateOf(false) }
     var showSettings by remember(song.videoId) { mutableStateOf(false) }
     val songSettings = remember(song.videoId) { context.getSharedPreferences("islet_song_settings", android.content.Context.MODE_PRIVATE) }
@@ -216,7 +219,7 @@ internal fun SongRow(
             .clip(RoundedCornerShape(24.dp)).background(IsletColors.Card).clickable(onClick = onClick).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(song.thumbnailUrl, 56, RoundedCornerShape(16.dp))
+        Cover(song.cover, 56, RoundedCornerShape(16.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -228,6 +231,7 @@ internal fun SongRow(
             )
         }
         when {
+            song.localUri != null -> Unit
             record?.isActive == true -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (record.state == DownloadState.RUNNING && record.percent > 0) {
                     CircularProgressIndicator(progress = { record.percent / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = IsletColors.Accent)
@@ -251,34 +255,30 @@ internal fun SongRow(
             CircleButton(onClick = { menuOpen = true }, size = 40.dp) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = "More song options", modifier = Modifier.size(20.dp))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Play next") }, onClick = { menuOpen = false; player.playNext(song) })
-                DropdownMenuItem(text = { Text("Add to queue") }, onClick = { menuOpen = false; player.addToQueue(song) })
-                DropdownMenuItem(text = { Text("Download") }, onClick = { menuOpen = false; onDownload() })
-                DropdownMenuItem(
-                    text = { Text(if (isLiked) "Remove from liked songs" else "Add to liked songs") },
-                    onClick = { menuOpen = false; favoritesStore.toggle(song) }
-                )
-                DropdownMenuItem(text = { Text("Open in YouTube Music") }, onClick = {
-                    menuOpen = false
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/watch?v=${song.videoId}")))
-                })
-                DropdownMenuItem(text = { Text("Song settings") }, onClick = { menuOpen = false; showSettings = true })
-                DropdownMenuItem(text = { Text("Song info") }, onClick = { menuOpen = false; showInfo = true })
-                DropdownMenuItem(text = { Text("Share") }, onClick = {
-                    menuOpen = false
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}\nhttps://music.youtube.com/watch?v=${song.videoId}")
-                    }
-                    context.startActivity(Intent.createChooser(share, "Share song"))
-                })
-            }
         }
         extraAction?.let {
             Spacer(Modifier.size(6.dp))
             it()
         }
+    }
+    if (menuOpen) {
+        val localSong = if (song.localUri != null) {
+            (YoutubeServices.get(context).localMusic.state.value as? LocalMusicRepository.State.Ready)
+                ?.songs?.firstOrNull { it.key == song.videoId }
+        } else {
+            null
+        }
+        SongOptionsSheet(
+            song = SheetSong(song, localSong, localSong?.album.orEmpty()),
+            onDismiss = { menuOpen = false },
+            onAddToPlaylist = { onAddToPlaylist() },
+            onEdit = if (localSong != null) ({ menuOpen = false; editing = true }) else null
+        )
+    }
+    if (editing) {
+        val localSong = (YoutubeServices.get(context).localMusic.state.value as? LocalMusicRepository.State.Ready)
+            ?.songs?.firstOrNull { it.key == song.videoId }
+        if (localSong != null) SongEditorDialog(localSong) { editing = false } else editing = false
     }
     if (showSettings) {
         AlertDialog(
