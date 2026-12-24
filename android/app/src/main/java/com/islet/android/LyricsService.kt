@@ -175,6 +175,18 @@ object LyricsService {
         return out
     }
 
+    /** Synced lines as text, "[01:23.45] words" per line. The reverse of [parse]. */
+    fun toLrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
+        val total = line.timeMs
+        "[%02d:%02d.%02d] %s".format(total / 60_000, total / 1000 % 60, total % 1000 / 10, line.text)
+    }
+
+    /** Text with timestamps is synced lyrics, anything else is plain lyrics. */
+    fun fromText(text: String): LyricsResult {
+        val lines = parse(text)
+        return if (lines.isNotEmpty()) LyricsResult(lines, null) else LyricsResult(emptyList(), text.trim().ifBlank { null })
+    }
+
     /** Index of the last line that has started by [timeMs], or -1 (binary search). */
     fun indexAt(lines: List<LyricLine>, timeMs: Long): Int {
         var lo = 0

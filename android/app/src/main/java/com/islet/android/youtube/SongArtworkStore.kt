@@ -32,8 +32,41 @@ class SongArtworkStore(private val context: Context) {
     fun jpegFor(art: SongArt): File = File(directory, "${art.mediaId}_${art.modifiedAtMs}.jpg")
     private fun markerFor(art: SongArt): File = File(directory, "${art.mediaId}_${art.modifiedAtMs}.none")
 
+    private fun customFile(mediaId: Long) = File(directory, "${mediaId}_custom.jpg")
+    private fun customNone(mediaId: Long) = File(directory, "${mediaId}_custom.none")
+
+    /** Changes whenever the cover was set or removed by hand, so the image cache can tell. */
+    fun customStamp(mediaId: Long): Long = maxOf(customFile(mediaId).lastModified(), customNone(mediaId).lastModified())
+
+    /** The file to show as the cover: the one chosen by hand if there is one, otherwise the picture read from the song. */
+    fun displayFileFor(art: SongArt): File = customFile(art.mediaId).takeIf { it.isFile } ?: jpegFor(art)
+
+    /** Uses [bytes] (any picture) as this song's cover, in the app only. The audio file is not changed. */
+    suspend fun setCustom(mediaId: Long, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        val bounded = bound(bytes) ?: return@withContext false
+        directory.mkdirs()
+        customNone(mediaId).delete()
+        runCatching { customFile(mediaId).writeBytes(bounded) }.isSuccess
+    }
+
+    /** Shows no cover for this song. */
+    fun removeCover(mediaId: Long) {
+        directory.mkdirs()
+        customFile(mediaId).delete()
+        runCatching { customNone(mediaId).createNewFile() }
+        customNone(mediaId).setLastModified(System.currentTimeMillis())
+    }
+
+    /** Back to the picture inside the file. */
+    fun resetCover(mediaId: Long) {
+        customFile(mediaId).delete()
+        customNone(mediaId).delete()
+    }
+
     /** The saved cover file, reading it from the song the first time. Null if the song has no picture. */
     suspend fun get(art: SongArt): File? = withContext(Dispatchers.IO) {
+        if (customNone(art.mediaId).exists()) return@withContext null
+        customFile(art.mediaId).takeIf { it.isFile }?.let { return@withContext it }
         val jpeg = jpegFor(art)
         if (jpeg.isFile && jpeg.length() > 0) return@withContext jpeg
         if (markerFor(art).exists()) return@withContext null
@@ -123,6 +156,7 @@ class SongArtFetcher(
 }
 
 /** Each song's cover is cached under its own name. */
-class SongArtKeyer : Keyer<SongArt> {
-    override fun key(data: SongArt, options: Options): String = "songart:${data.mediaId}:${data.modifiedAtMs}"
+class SongArtKeyer(private val store: SongArtworkStore) : Keyer<SongArt> {
+    override fun key(data: SongArt, options: Options): String =
+        "songart:${data.mediaId}:${data.modifiedAtMs}:${store.customStamp(data.mediaId)}"
 }

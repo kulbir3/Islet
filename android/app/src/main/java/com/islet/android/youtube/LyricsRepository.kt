@@ -96,6 +96,28 @@ class LyricsRepository(context: Context) {
         return LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text) }, saved.plain)
     }
 
+    /** Searches the internet and returns what it finds, without saving anything. For the editor's search button. */
+    suspend fun searchOnly(artist: String, title: String, album: String, durationMs: Long): LyricsResult =
+        withContext(Dispatchers.IO) { LyricsService.fetchFull(artist, title, album, durationMs) }
+
+    /** The saved lyrics as text, for editing: synced lyrics with their timestamps, or the plain text. Empty when there are none. */
+    fun savedText(key: String): String {
+        val saved = saved(key) ?: return ""
+        return if (saved.synced.isNotEmpty()) LyricsService.toLrc(saved.synced) else saved.plain.orEmpty()
+    }
+
+    /** Keeps lyrics typed or pasted by the person. Empty text removes them, so the next time the song is searched again. */
+    fun saveText(key: String, text: String) {
+        val result = LyricsService.fromText(text)
+        if (result.isEmpty) {
+            synchronized(memory) { memory.remove(key) }
+            runCatching { fileFor(key).delete() }
+            return
+        }
+        synchronized(memory) { memory[key] = result }
+        save(key, Saved(result.synced.map { Line(it.timeMs, it.text) }, result.plain))
+    }
+
     /** Looks lyrics up quietly, so they are ready when the song plays, even with no internet then. */
     suspend fun prefetch(artist: String, title: String, album: String, durationMs: Long) {
         runCatching { load(keyFor(artist, title), artist, title, album, durationMs) }

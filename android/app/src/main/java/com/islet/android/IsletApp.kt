@@ -14,7 +14,7 @@ class IsletApp : Application(), ImageLoaderFactory {
     /** Covers come from the pictures inside the song files, so the image loader needs to know how to read one. */
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .components {
-            add(SongArtKeyer(), SongArt::class.java)
+            add(SongArtKeyer(YoutubeServices.get(this@IsletApp).artwork), SongArt::class.java)
             add(SongArtFetcher.Factory(YoutubeServices.get(this@IsletApp).artwork), SongArt::class.java)
         }
         .crossfade(true)

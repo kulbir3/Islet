@@ -14,7 +14,10 @@ data class Playlist(
     val id: String,
     val name: String,
     val tracks: List<YtSong>,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** How the playlist is shown: see [PlaylistSortKey]. Null is the custom order. */
+    val sortKey: String? = null,
+    val sortDescending: Boolean = false
 )
 
 /** Your playlists, saved on the device. Thread-safe; every change is written to disk. */
@@ -51,7 +54,8 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
                     playlist
                 } else {
                     val known = playlist.tracks.map { it.videoId }.toHashSet()
-                    val fresh = songs.filter { known.add(it.videoId) }
+                    val now = clock()
+                    val fresh = songs.filter { known.add(it.videoId) }.map { if (it.addedAtMs == 0L) it.copy(addedAtMs = now) else it }
                     added = fresh.size
                     if (fresh.isEmpty()) playlist else playlist.copy(tracks = playlist.tracks + fresh, updatedAt = clock())
                 }
@@ -64,6 +68,23 @@ class PlaylistStore(context: Context, private val clock: () -> Long = System::cu
         list.map {
             if (it.id == id) it.copy(tracks = it.tracks.filterNot { t -> t.videoId == videoId }, updatedAt = clock()) else it
         }
+    }
+
+    /** Moves a track in the custom order. [from] and [to] are positions in the stored order. */
+    fun move(id: String, from: Int, to: Int) = mutate { list ->
+        list.map { playlist ->
+            if (playlist.id != id || from !in playlist.tracks.indices || to !in playlist.tracks.indices || from == to) {
+                playlist
+            } else {
+                val tracks = playlist.tracks.toMutableList()
+                tracks.add(to, tracks.removeAt(from))
+                playlist.copy(tracks = tracks, updatedAt = clock())
+            }
+        }
+    }
+
+    fun setSort(id: String, key: PlaylistSortKey, descending: Boolean) = mutate { list ->
+        list.map { if (it.id == id) it.copy(sortKey = key.id, sortDescending = descending) else it }
     }
 
     private fun cleanName(name: String) = name.trim().take(60).ifBlank { "New playlist" }

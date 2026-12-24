@@ -48,7 +48,9 @@ class LocalMusicRepository(
     private val context: Context,
     private val store: YoutubeDownloadStore,
     scope: CoroutineScope,
-    private val http: OkHttpClient
+    private val http: OkHttpClient,
+    /** Changes when a song's cover was set or removed by hand. */
+    private val coverStamp: (Long) -> Long = { 0L }
 ) {
     sealed interface State {
         data object Loading : State
@@ -177,7 +179,7 @@ class LocalMusicRepository(
                     videoId = record?.videoId,
                     artwork = saved,
                     mediaId = id,
-                    modifiedAtMs = modified
+                    modifiedAtMs = maxOf(modified, coverStamp(id))
                 )
             }
         }
