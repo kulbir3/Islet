@@ -17,3 +17,10 @@
 -keep class com.islet.android.youtube.YtSong { *; }
 -keep class com.islet.android.youtube.LyricsRepository$Saved { *; }
 -keep class com.islet.android.youtube.LyricsRepository$Line { *; }
+
+# Lyrics pronunciation (from PixelPlay): the Japanese reading dictionary and the Chinese pinyin tables
+-dontwarn com.atilika.kuromoji.**
+-keep class com.atilika.kuromoji.** { *; }
+-dontwarn net.sourceforge.pinyin4j.**
+-dontwarn com.belerweb.**
+-keep class net.sourceforge.pinyin4j.** { *; }

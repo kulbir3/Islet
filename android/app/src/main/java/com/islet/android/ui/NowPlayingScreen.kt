@@ -524,10 +524,11 @@ private fun NoLyrics(note: String, onManualSearch: () -> Unit, onRetry: () -> Un
 
 @Composable
 private fun StaticLyrics(text: String, onManualSearch: () -> Unit) {
+    val songHasKana = remember(text) { LyricsRomanizer.hasKana(text.lineSequence().asIterable()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 200.dp)) {
         text.lineSequence().forEach { line ->
             Text(line, color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, lineHeight = 30.sp)
-            LyricsRomanizer.romanize(line)?.let { pronunciation ->
+            LyricsRomanizer.romanize(line, songHasKana)?.let { pronunciation ->
                 Text(
                     pronunciation,
                     color = Color.White.copy(alpha = 0.62f),

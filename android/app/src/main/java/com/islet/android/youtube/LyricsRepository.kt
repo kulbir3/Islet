@@ -1,6 +1,7 @@
 package com.islet.android.youtube
 
 import android.content.Context
+import android.net.Uri
 import com.google.gson.Gson
 import com.islet.android.LyricLine
 import com.islet.android.LyricsResult
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * again on every play, but a failed search (no connection) is never remembered as "none".
  */
 class LyricsRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val directory = File(context.filesDir, "lyrics")
     private val offsets = context.getSharedPreferences("islet_lyrics", Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -44,22 +46,37 @@ class LyricsRepository(context: Context) {
         title: String,
         album: String,
         durationMs: Long,
-        force: Boolean = false
+        force: Boolean = false,
+        /** The song's own file, if it has one: lyrics written inside it, or in a .lrc file beside it, come before any search. */
+        fileUri: String? = null
     ): LyricsResult = withContext(Dispatchers.IO) {
         locks.getOrPut(key) { Mutex() }.withLock {
             if (!force) {
                 synchronized(memory) { memory[key] }?.let { return@withLock it }
-                readFromDisk(key)?.let { saved ->
-                    val missingAt = saved.missingAt
-                    if (missingAt == null) {
-                        val result = LyricsResult(saved.lines.map { LyricLine(it.timeMs, it.text, it.romanized ?: LyricsRomanizer.romanize(it.text)) }, saved.plain)
+                val saved = readFromDisk(key)
+                val missingAt = saved?.missingAt
+                if (saved != null && missingAt == null) {
+                    val result = LyricsResult(LyricsRomanizer.fill(saved.lines.map { LyricLine(it.timeMs, it.text, it.romanized) }), saved.plain)
+                    synchronized(memory) { memory[key] = result }
+                    return@withLock result
+                }
+                // Lyrics that came with the song beat anything searched, and beat an earlier "nothing found"
+                if (fileUri != null) {
+                    EmbeddedLyrics.read(appContext, Uri.parse(fileUri))?.let { text ->
+                        val synced = LyricsService.parse(text)
+                        val result = if (synced.isNotEmpty()) {
+                            LyricsResult(LyricsRomanizer.fill(synced), null)
+                        } else {
+                            LyricsResult(emptyList(), text)
+                        }
                         synchronized(memory) { memory[key] = result }
+                        save(key, Saved(result.synced.map { Line(it.timeMs, it.text, it.romanized) }, result.plain))
                         return@withLock result
                     }
-                    // Searched before and found nothing: don't ask again for a few days, unless the search has got better since
-                    if (saved.method == SEARCH_METHOD && System.currentTimeMillis() - missingAt < MISSING_FOR_MS) {
-                        return@withLock LyricsResult(emptyList(), null, note = "Nothing was found when it was last searched.")
-                    }
+                }
+                // Searched before and found nothing: don't ask again for a few days, unless the search has got better since
+                if (saved != null && missingAt != null && saved.method == SEARCH_METHOD && System.currentTimeMillis() - missingAt < MISSING_FOR_MS) {
+                    return@withLock LyricsResult(emptyList(), null, note = "Nothing was found when it was last searched.")
                 }
             }
 

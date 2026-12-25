@@ -359,7 +359,7 @@ private fun SongInfo(song: SheetSong) {
 
     val edit = remember(local?.key) { local?.let { YoutubeServices.get(context).songEdits.get(it.key) } }
     Column(Modifier.verticalScroll(rememberScrollState()).height(330.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        InfoRow(Icons.Rounded.AccessTime, "Duration", formatDuration(song.entry.durationMs))
+        InfoRow(Icons.Rounded.AccessTime, "Duration", songLength(song.entry.durationMs))
         if (song.album.isNotBlank()) InfoRow(Icons.Rounded.Album, "Album", song.album)
         InfoRow(Icons.Rounded.Person, "Artist", song.entry.artist.ifBlank { "<unknown>" })
         edit?.composer?.takeIf { it.isNotBlank() }?.let { InfoRow(Icons.Rounded.MusicNote, "Composer", it) }
@@ -387,7 +387,7 @@ private fun locationOf(context: Context, uri: Uri): String? {
     }.getOrNull()
 }
 
-private fun formatDuration(ms: Long): String {
+private fun songLength(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     return "%02d:%02d".format(total / 60, total % 60)
 }

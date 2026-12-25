@@ -173,10 +173,10 @@ object LyricsService {
                 line = line.substring(close + 1)
             }
             val text = line.trim()
-            for (t in times) out.add(LyricLine(t, text, LyricsRomanizer.romanize(text)))
+            for (t in times) out.add(LyricLine(t, text))
         }
         out.sortBy { it.timeMs }
-        return out
+        return LyricsRomanizer.fill(out)
     }
 
     /** Index of the last line that has started by [timeMs], or -1 (binary search). */

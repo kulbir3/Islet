@@ -88,6 +88,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.jakewharton.timber:timber:5.0.1")
+    // Lyrics pronunciation, as in PixelPlay: Chinese pinyin and Japanese readings
+    implementation("com.belerweb:pinyin4j:2.5.1")
+    implementation("com.atilika.kuromoji:kuromoji-core:0.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Downloads

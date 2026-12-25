@@ -24,6 +24,8 @@ class IsletApp : Application(), ImageLoaderFactory {
         super.onCreate()
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Timber.plant(Timber.DebugTree())
         YoutubeServices.get(this)
+        // Where the Japanese reading dictionary is kept, and fetched once on Wi-Fi
+        OnDemandIpadicTokenizer.initialize(this)
         // Reads a few system properties, so do it off the main thread
         Thread { IslandSupport.detect() }.start()
     }
