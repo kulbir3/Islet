@@ -154,7 +154,9 @@ private fun NowPlayingContent(
             title = override?.title ?: now.title,
             album = if (override == null) now.album.takeUnless { it == "YouTube Music" }.orEmpty() else "",
             durationMs = duration.takeIf { it > 0 } ?: now.durationMs,
-            force = reload > 0 || override != null
+            force = reload > 0 || override != null,
+            // A song that is a file on the phone: its own lyrics tags, or a .lrc file beside it, are tried first
+            fileUri = now.videoId.takeIf { it.startsWith("content://") || it.startsWith("file://") }
         )
         value = if (result.isEmpty) LyricsUi.None(result.note) else LyricsUi.Loaded(result.synced, result.plain)
     }

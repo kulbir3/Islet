@@ -1,5 +1,12 @@
 package com.islet.android.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -70,10 +77,25 @@ fun CircleButton(
     container: Color = IsletColors.CardHigh,
     content: @Composable () -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
+    val scale = pressScale(source)
     Box(
-        modifier.size(size).clip(CircleShape).background(container).clickable(onClick = onClick),
+        modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(container)
+            .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
+}
+
+/** How far a button has shrunk while it is held: it goes in quickly and springs back with a little bounce, as in PixelPlay. */
+@Composable
+internal fun pressScale(source: MutableInteractionSource, pressed: Float = 0.88f): Float {
+    val isPressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressed else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "press"
+    )
+    return scale
 }
 
 /** A big rounded button, used for the main play button. */
@@ -85,8 +107,11 @@ fun Squircle(
     shape: Shape = RoundedCornerShape(30.dp),
     content: @Composable () -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
+    val scale = pressScale(source, pressed = 0.94f)
     Box(
-        modifier.clip(shape).background(container).clickable(onClick = onClick),
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).background(container)
+            .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
 }

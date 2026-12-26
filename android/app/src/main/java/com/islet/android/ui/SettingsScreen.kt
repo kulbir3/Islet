@@ -1,5 +1,27 @@
 package com.islet.android.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -68,7 +90,7 @@ import kotlinx.coroutines.withContext
 
 /** Everything you can set: the island, and the permissions it needs. Opened from the gear in the Library. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
+private fun SettingsCategoryScreen(category: SettingsCategory, onBack: () -> Unit, vm: LibraryViewModel) {
     val context = LocalContext.current
 
     var enabled by remember { mutableStateOf(Prefs.enabled(context)) }
@@ -115,11 +137,12 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircleButton(onClick = onBack, size = 44.dp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 Spacer(Modifier.size(14.dp))
-                ScreenTitle("Settings")
+                ScreenTitle(category.title)
             }
         }
 
         // The island
+        if (category == SettingsCategory.Island) {
         item(key = "h_island") { Heading("Island") }
         item(key = "switch") {
             Row(
@@ -194,6 +217,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
         }
 
         // What it needs
+        }
+        if (category == SettingsCategory.Island) {
         item(key = "h_permissions") { Heading("Permissions") }
         item(key = "overlay") {
             SetupCard(
@@ -226,6 +251,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 )
             }
         }
+        }
+        if (category == SettingsCategory.Library) {
         item(key = "audio") {
             SetupCard(
                 title = "Music files",
@@ -288,7 +315,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
             }
         }
 
-        item(key = "h_playback") { Heading("Playback & audio") }
+        }
+        if (category == SettingsCategory.Equalizer) {
         item(key = "equalizer") {
             val audioPrefs = remember(context) {
                 context.getSharedPreferences(com.islet.android.AudioEffectsController.PREFS, android.content.Context.MODE_PRIVATE)
@@ -395,6 +423,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 )
             }
         }
+        }
+        if (category == SettingsCategory.Playback) {
         item(key = "transitions") {
             val transitionPrefs = remember(context) {
                 context.getSharedPreferences("islet_playback", android.content.Context.MODE_PRIVATE)
@@ -523,6 +553,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("ReplayGain is read from local audio files. YouTube streams without these tags play at normal volume.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        }
+        if (category == SettingsCategory.Lyrics) {
         item(key = "lyrics_prefetch") {
 
             Row(
@@ -556,10 +588,14 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
             }
         }
 
+        }
+        if (category == SettingsCategory.Backup) {
         item(key = "h_backup") { Heading("Import & export") }
         item(key = "backup_export") { BackupActionCard("Export backup", "Save playlists, liked songs, listening recap and settings.", "Export") { exportLauncher.launch("Islet-backup.json") } }
         item(key = "backup_import") { BackupActionCard("Import backup", "Restore data from an Islet Android backup. Existing backed-up data will be replaced.", "Import") { importLauncher.launch(arrayOf("application/json", "text/json", "application/octet-stream")) } }
         item(key = "backup_note") { Text("Downloaded audio files and Android permissions are not included.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (category == SettingsCategory.About) {
         item(key = "h_about") { Heading("About") }
         item(key = "about") {
             val version = remember {
@@ -570,12 +606,104 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
                 Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        }
     }
 
     backupMessage?.let { message ->
         AlertDialog(onDismissRequest = { backupMessage = null }, containerColor = IsletColors.Card, title = { Text("Backup") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { backupMessage = null }) { Text("OK") } })
     }
 }
+
+// region Hub
+
+/** The settings are grouped like PixelPlay's: a list of categories, each opening its own page. */
+private enum class SettingsCategory(val title: String, val subtitle: String, val icon: ImageVector, val tint: Color) {
+    Library("Music Management", "Library access, hidden songs and short clips", Icons.Rounded.LibraryMusic, Color(0xFF0B4F7D)),
+    Island("Island", "The dynamic island, its themes and permissions", Icons.Rounded.Smartphone, Color(0xFF7A4A66)),
+    Playback("Playback", "Transitions, speed, volume levelling and sleep timer", Icons.Rounded.PlayCircle, Color(0xFF6A3A4C)),
+    Equalizer("Equalizer", "Adjust audio frequencies and presets", Icons.Rounded.GraphicEq, Color(0xFF7A5612)),
+    Lyrics("Lyrics", "Fetching, saved lyrics and pronunciation", Icons.Rounded.MusicNote, Color(0xFF165A5F)),
+    Backup("Backup & Restore", "Export and recover your playlists and liked songs", Icons.Rounded.Backup, Color(0xFF3B4A7A)),
+    About("About", "App info, version and credits", Icons.Rounded.Info, Color(0xFF4A5560))
+}
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
+    var category by remember { mutableStateOf<SettingsCategory?>(null) }
+    BackHandler(enabled = category != null) { category = null }
+
+    // Moving between the list and a page slides sideways and fades, the way PixelPlay's settings do
+    AnimatedContent(
+        targetState = category,
+        transitionSpec = {
+            if (targetState != null) {
+                (slideInHorizontally(tween(320)) { it / 4 } + fadeIn(tween(320))) togetherWith
+                    (slideOutHorizontally(tween(320)) { -it / 6 } + fadeOut(tween(200)))
+            } else {
+                (slideInHorizontally(tween(320)) { -it / 6 } + fadeIn(tween(320))) togetherWith
+                    (slideOutHorizontally(tween(320)) { it / 4 } + fadeOut(tween(200)))
+            }
+        },
+        label = "settings"
+    ) { page ->
+        if (page == null) {
+            SettingsHub(onBack = onBack, onOpen = { category = it })
+        } else {
+            SettingsCategoryScreen(page, onBack = { category = null }, vm = vm)
+        }
+    }
+}
+
+@Composable
+private fun SettingsHub(onBack: () -> Unit, onOpen: (SettingsCategory) -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 800f)),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item(key = "title") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                CircleButton(onClick = onBack, size = 44.dp) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                Spacer(Modifier.size(14.dp))
+                ScreenTitle("Settings")
+            }
+        }
+        itemsIndexed(SettingsCategory.entries.toList(), key = { _, c -> c.name }) { index, category ->
+            // Each card comes in a little after the one above it
+            var shown by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(40L * index)
+                shown = true
+            }
+            AnimatedVisibility(
+                visible = shown,
+                enter = fadeIn(tween(280)) + slideInVertically(tween(320)) { it / 3 }
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(IsletColors.Card)
+                        .clickable { onOpen(category) }.padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(category.tint), contentAlignment = Alignment.Center) {
+                        Icon(category.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                        Text(category.title, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            category.subtitle,
+                            color = IsletColors.TextDim,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// endregion
 
 @Composable
 private fun BackupActionCard(title: String, description: String, action: String, onClick: () -> Unit) {

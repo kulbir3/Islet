@@ -1,5 +1,7 @@
 package com.islet.android.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,9 +36,21 @@ import com.islet.android.youtube.DailyTrackStats
 import com.islet.android.youtube.ListeningStats
 import java.util.Calendar
 
-/** Spotify Wrapped-inspired recap based on the PC edition's year-in-review idea. */
+/** The year in music: opens as the animated story, with the full lists a tap away. */
 @Composable
 fun ListeningWrappedScreen(stats: ListeningStats, onBack: () -> Unit) {
+    var list by remember { mutableStateOf(false) }
+    BackHandler(enabled = list) { list = false }
+    if (list) {
+        WrappedList(stats, onBack = { list = false })
+    } else {
+        WrappedStory(stats, onBack = onBack, onSeeAll = { list = true })
+    }
+}
+
+/** Spotify Wrapped-inspired recap based on the PC edition's year-in-review idea. */
+@Composable
+private fun WrappedList(stats: ListeningStats, onBack: () -> Unit) {
     val days by stats.days.collectAsStateWithLifecycle()
     val thisYear = Calendar.getInstance().get(Calendar.YEAR)
     var year by remember { mutableIntStateOf(thisYear) }

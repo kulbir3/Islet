@@ -1,5 +1,13 @@
 package com.islet.android.ui
 
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -151,7 +159,14 @@ fun IsletApp() {
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                val current = overlay
+                AnimatedContent(
+                    targetState = overlay ?: "tab$tab",
+                    transitionSpec = { screenTransition(initialState, targetState) },
+                    label = "screen",
+                    modifier = Modifier.fillMaxSize()
+                ) { current ->
+                // Opaque, so the screen underneath doesn't show through while they move
+                Box(Modifier.fillMaxSize().background(IsletColors.Midnight)) {
                 when {
                     current == "downloads" -> DownloadsScreen(
                         onMessage = showMessage,
@@ -188,7 +203,7 @@ fun IsletApp() {
                             onAddToPlaylist = { songToAdd = it }
                         )
                     }
-                    tab == 0 -> HomeScreen(
+                    current == "tab0" -> HomeScreen(
                         onOpenSearch = { tab = 1 },
                         onOpenLibrary = { section, sort ->
                             sort?.let(library::setSort)
@@ -200,7 +215,7 @@ fun IsletApp() {
                         onOpenArtist = { overlay = "artist:$it" },
                         onAddToPlaylist = { songToAdd = it }
                     )
-                    tab == 1 -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
+                    current == "tab1" -> SearchScreen(showMessage, onAddToPlaylist = { songToAdd = it })
                     else -> LibraryScreen(
                         section = librarySection,
                         onSectionChange = { librarySection = it },
@@ -215,10 +230,17 @@ fun IsletApp() {
                         onMessage = showMessage
                     )
                 }
+                }
+                }
             }
         }
 
-        if (showPlayer) {
+        // The player rises from the bottom and sinks back, on PixelPlay's timing and curve
+        AnimatedVisibility(
+            visible = showPlayer,
+            enter = slideInVertically(tween(420, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(360, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))) { it } + fadeOut(tween(240))
+        ) {
             NowPlayingScreen(
                 onClose = { showPlayer = false },
                 onAddToPlaylist = { songToAdd = it }
