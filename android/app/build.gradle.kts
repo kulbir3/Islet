@@ -90,6 +90,8 @@ dependencies {
     implementation("com.jakewharton.timber:timber:5.0.1")
     // Lyrics pronunciation, as in PixelPlay: Chinese pinyin and Japanese readings
     implementation("com.belerweb:pinyin4j:2.5.1")
+    // Drag to reorder: the queue and playlists, as in PixelPlay
+    implementation("sh.calvin.reorderable:reorderable:2.4.3")
     implementation("com.atilika.kuromoji:kuromoji-core:0.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

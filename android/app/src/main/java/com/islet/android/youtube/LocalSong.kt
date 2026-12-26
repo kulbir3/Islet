@@ -28,7 +28,7 @@ data class LocalSong(
     val genres: List<String> = emptyList()
 ) {
     /** Where this song's own cover can be read from (the picture inside the file). Null when the file isn't known. */
-    val songArt: SongArt? get() = if (mediaId > 0) SongArt(mediaId, uri, modifiedAtMs) else null
+    val songArt: SongArt? get() = if (mediaId > 0) SongArt(mediaId, uri, modifiedAtMs, artist, title) else null
 
     /**
      * What to show as the cover: a saved cover file or address (downloads), otherwise the picture
@@ -70,7 +70,14 @@ enum class SongSort(val label: String, val short: String, val key: SortKey, val 
 }
 
 /** Identifies the picture inside one song's file. The change time is part of it, so an edited file gets its new cover. */
-data class SongArt(val mediaId: Long, val uri: String, val modifiedAtMs: Long)
+data class SongArt(
+    val mediaId: Long,
+    val uri: String,
+    val modifiedAtMs: Long,
+    /** For a song with no picture inside: what to look for online. Not part of the cover's identity. */
+    val artist: String = "",
+    val title: String = ""
+)
 
 data class LocalAlbum(val name: String, val artist: String, val songs: List<LocalSong>) {
     val artwork: String? get() = songs.firstNotNullOfOrNull { it.artwork }

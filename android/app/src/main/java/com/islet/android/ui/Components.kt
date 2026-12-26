@@ -241,6 +241,9 @@ class NavItem(
     val icon: @Composable (Color) -> Unit
 )
 
+/** How much room the floating bars (mini player and navigation) take at the bottom, so lists can scroll clear of them. */
+val LocalBarClearance = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 /** The floating glass bar at the bottom, with a pill behind the chosen item. */
 @Composable
 fun FloatingNavBar(selected: Int, items: List<NavItem>, tint: Color?, onSelect: (Int) -> Unit) {

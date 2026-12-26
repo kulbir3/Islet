@@ -130,7 +130,7 @@ private fun SettingsCategoryScreen(category: SettingsCategory, onBack: () -> Uni
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 800f)),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp + LocalBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "title") {
@@ -658,7 +658,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: LibraryViewModel = viewModel()) {
 private fun SettingsHub(onBack: () -> Unit, onOpen: (SettingsCategory) -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.14f), IsletColors.Midnight), endY = 800f)),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp + LocalBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "title") {

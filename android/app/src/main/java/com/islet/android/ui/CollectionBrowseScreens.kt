@@ -40,7 +40,7 @@ internal fun FoldersPanel(vm: LibraryViewModel = viewModel()) {
         is LocalMusicRepository.State.Ready -> {
             val folders = remember(current.songs) { LocalSongs.folders(current.songs) }
             if (folders.isEmpty()) Centered("No music folders found.")
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                 items(folders, key = { it.path }) { folder ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
@@ -71,7 +71,7 @@ internal fun GenresPanel(vm: LibraryViewModel = viewModel()) {
         is LocalMusicRepository.State.Ready -> {
             val genres = remember(current.songs) { LocalSongs.genres(current.songs) }
             if (genres.isEmpty()) Centered("No genre tags found in your music files.")
-            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                 items(genres, key = { it.name }) { genre ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)

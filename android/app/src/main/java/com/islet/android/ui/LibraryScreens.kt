@@ -193,7 +193,7 @@ fun PlaylistScreen(
             if (playlist.tracks.isEmpty()) {
                 Centered("This playlist is empty. Tap Add songs, or use the playlist button next to a song.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp + LocalBarClearance.current)) {
                     items(playlist.tracks.size, key = { playlist.tracks[it].videoId }) { index ->
                         val song = playlist.tracks[index]
                         SongRow(

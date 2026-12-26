@@ -35,8 +35,18 @@ class PlayerConnection(private val context: Context) {
         val repeatMode: Int
     )
 
+    /** One song in the queue. */
+    data class QueueEntry(val index: Int, val mediaId: String, val title: String, val artist: String, val artworkUrl: String?)
+
     private val _now = MutableStateFlow<Now?>(null)
     val now: StateFlow<Now?> = _now.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
+    /** Everything in the queue, in play order, and where the playing song is in it. */
+    val queue: StateFlow<List<QueueEntry>> = _queue.asStateFlow()
+
+    private val _queuePosition = MutableStateFlow(0)
+    val queuePosition: StateFlow<Int> = _queuePosition.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controller: MediaController? = null
@@ -244,7 +254,28 @@ class PlayerConnection(private val context: Context) {
         }, ContextCompat.getMainExecutor(context))
     }
 
+    /** Plays the song at this place in the queue. */
+    fun skipTo(index: Int) = withController { c -> if (index in 0 until c.mediaItemCount) { c.seekTo(index, 0L); c.play() } }
+
+    fun removeFromQueue(index: Int) = withController { c -> if (index in 0 until c.mediaItemCount) c.removeMediaItem(index) }
+
+    fun moveInQueue(from: Int, to: Int) = withController { c ->
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to)
+    }
+
     private fun refresh(player: Player) {
+        val count = player.mediaItemCount
+        _queue.value = List(count) { i ->
+            val item = player.getMediaItemAt(i)
+            QueueEntry(
+                index = i,
+                mediaId = item.mediaId,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                artworkUrl = item.mediaMetadata.artworkUri?.toString()
+            )
+        }
+        _queuePosition.value = player.currentMediaItemIndex.coerceAtLeast(0)
         val item = player.currentMediaItem
         _now.value = if (item == null) {
             null

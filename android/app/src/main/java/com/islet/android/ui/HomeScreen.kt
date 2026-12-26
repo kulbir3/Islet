@@ -92,7 +92,7 @@ fun HomeScreen(
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.07f), IsletColors.Midnight), endY = 900f)),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp)
+        contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp + LocalBarClearance.current)
     ) {
         item(key = "title") {
             Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {

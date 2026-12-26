@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.islet.android.Net
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.fetch.DrawableResult
@@ -32,23 +33,46 @@ class SongArtworkStore(private val context: Context) {
     fun jpegFor(art: SongArt): File = File(directory, "${art.mediaId}_${art.modifiedAtMs}.jpg")
     private fun markerFor(art: SongArt): File = File(directory, "${art.mediaId}_${art.modifiedAtMs}.none")
 
-    /** The saved cover file, reading it from the song the first time. Null if the song has no picture. */
+    /**
+     * The saved cover file. It is the picture inside the song's file; when there is none, the song is looked up
+     * online by its name (the same search Islet uses for players that give no cover), and that is tried again
+     * every few days, in case there was no connection. Null if no cover is found.
+     */
     suspend fun get(art: SongArt): File? = withContext(Dispatchers.IO) {
         val jpeg = jpegFor(art)
         if (jpeg.isFile && jpeg.length() > 0) return@withContext jpeg
-        if (markerFor(art).exists()) return@withContext null
         directory.mkdirs()
 
-        val bytes = readPicture(art.uri)
-        val bounded = bytes?.let { bound(it) }
-        if (bounded == null) {
+        if (!markerFor(art).exists()) {
+            val bounded = readPicture(art.uri)?.let { bound(it) }
+            if (bounded != null) {
+                runCatching { jpeg.writeBytes(bounded) }.onFailure { Timber.w(it, "Could not save a cover") }
+                trimIfLarge()
+                return@withContext jpeg.takeIf { it.isFile }
+            }
             runCatching { markerFor(art).createNewFile() }
+        }
+
+        if (art.title.isBlank()) return@withContext null
+        val searched = onlineMarkerFor(art)
+        if (searched.exists() && System.currentTimeMillis() - searched.lastModified() < RETRY_ONLINE_MS) return@withContext null
+
+        val found = runCatching { Net.artwork(art.artist.takeUnless { it.isBlank() || it.contains("unknown", ignoreCase = true) }.orEmpty(), art.title) }.getOrNull()
+        if (found == null) {
+            runCatching { searched.createNewFile(); searched.setLastModified(System.currentTimeMillis()) }
             return@withContext null
         }
-        runCatching { jpeg.writeBytes(bounded) }.onFailure { Timber.w(it, "Could not save a cover") }
+        val bytes = ByteArrayOutputStream().use { out ->
+            found.compress(Bitmap.CompressFormat.JPEG, 88, out)
+            out.toByteArray()
+        }
+        found.recycle()
+        runCatching { jpeg.writeBytes(bytes) }.onFailure { Timber.w(it, "Could not save a found cover") }
         trimIfLarge()
         jpeg.takeIf { it.isFile }
     }
+
+    private fun onlineMarkerFor(art: SongArt): File = File(directory, "${art.mediaId}_${art.modifiedAtMs}.web")
 
     private fun readPicture(uri: String): ByteArray? {
         val retriever = MediaMetadataRetriever()
@@ -95,6 +119,7 @@ class SongArtworkStore(private val context: Context) {
     private companion object {
         const val MAX_EDGE = 1024
         const val MAX_TOTAL_BYTES = 200L * 1024 * 1024
+        const val RETRY_ONLINE_MS = 3L * 24 * 60 * 60 * 1000
     }
 }
 

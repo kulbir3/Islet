@@ -1,5 +1,30 @@
 package com.islet.android.ui
 
+import com.islet.android.youtube.cover
+import com.islet.android.youtube.LocalMusicRepository
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -123,11 +148,18 @@ private fun NowPlayingContent(
     onAddToPlaylist: (YtSong) -> Unit
 ) {
     val player = services.player
-    val tint = rememberCoverColor(now.artworkUrl) ?: IsletColors.Accent
-    val background by animateColorAsState(lerp(Color(0xFF0C0C0F), tint, 0.42f), tween(600), label = "player background")
+    // A song on the phone with no picture of its own gets one found online; that cover arrives by its song, not by address
+    val library by services.localMusic.state.collectAsStateWithLifecycle()
+    val localSong = remember(library, now.videoId) {
+        (library as? LocalMusicRepository.State.Ready)?.songs?.firstOrNull { it.key == now.videoId }
+    }
+    val coverModel: Any? = now.artworkUrl?.takeIf { it.isNotBlank() } ?: localSong?.cover
+    val tint = rememberCoverColor(coverModel) ?: IsletColors.Accent
+    val background by animateColorAsState(lerp(Color(0xFF0C0C0F), tint, 0.5f), tween(600), label = "player background")
     val colors = PlayerColors(tint, background)
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showQueue by rememberSaveable { mutableStateOf(false) }
     // The same song has the same lyrics and the same sync offset wherever it plays from
     val lyricKey = remember(now.artist, now.title) { LyricsRepository.keyFor(now.artist, now.title) }
     var offsetMs by remember(lyricKey) { mutableLongStateOf(services.lyrics.offset(lyricKey)) }
@@ -185,16 +217,20 @@ private fun NowPlayingContent(
         } else {
             PlayerPage(
                 now = now,
+                coverModel = coverModel,
                 colors = colors,
                 position = position,
                 duration = duration,
                 player = player,
                 onClose = onClose,
                 onLyrics = { showLyrics = true },
-                onAdd = { onAddToPlaylist(asSong) }
+                onAdd = { onAddToPlaylist(asSong) },
+                onQueue = { showQueue = true }
             )
         }
     }
+
+    if (showQueue) QueueSheet(player, tint) { showQueue = false }
 
     manualSearch?.let { search ->
         ManualSearchDialog(
@@ -210,18 +246,53 @@ private fun NowPlayingContent(
 
 // region The player page
 
+/** Pulling the page up past its end, or a fast swipe up, opens the queue. */
+@Composable
+private fun rememberQueueSwipe(onOpen: () -> Unit): NestedScrollConnection {
+    val open by rememberUpdatedState(onOpen)
+    return remember {
+        object : NestedScrollConnection {
+            private var pulled = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f) {
+                    pulled += available.y
+                    if (pulled < -150f) {
+                        pulled = 0f
+                        open()
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y < -1800f) open()
+                pulled = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+}
+
 @Composable
 private fun PlayerPage(
     now: PlayerConnection.Now,
+    coverModel: Any?,
     colors: PlayerColors,
     position: Long,
     duration: Long,
     player: PlayerConnection,
     onClose: () -> Unit,
     onLyrics: () -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onQueue: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    // Pulling the page up, or a quick swipe up, brings the queue
+    val queueSwipe = rememberQueueSwipe(onQueue)
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().nestedScroll(queueSwipe)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircleButton(onClick = onClose, size = 46.dp, container = colors.tonal) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White)
@@ -237,33 +308,48 @@ private fun PlayerPage(
                 Icon(Icons.AutoMirrored.Rounded.Subject, contentDescription = "Lyrics", tint = Color.White)
             }
             Spacer(Modifier.width(8.dp))
+            CircleButton(onClick = onQueue, size = 46.dp, container = colors.tonal) {
+                Icon(Icons.Rounded.QueueMusic, contentDescription = "Queue", tint = Color.White)
+            }
+            Spacer(Modifier.width(8.dp))
             CircleButton(onClick = onAdd, size = 46.dp, container = colors.tonal) {
                 Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = Color.White)
             }
         }
 
         Spacer(Modifier.height(24.dp))
-        BigCover(now.artworkUrl, colors)
+        BigCover(coverModel, now.videoId, now.isPlaying, colors)
         Spacer(Modifier.height(28.dp))
 
-        Text(
-            now.title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            now.artist,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.72f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-        )
+        AnimatedContent(
+            targetState = now.title to now.artist,
+            transitionSpec = {
+                (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(380))) togetherWith
+                    (slideOutVertically(tween(240)) { -it / 3 } + fadeOut(tween(200)))
+            },
+            label = "title"
+        ) { (title, artist) ->
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    artist,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                )
+            }
+        }
 
         Spacer(Modifier.height(24.dp))
         SeekBlock(position, duration, now.isPlaying, colors, player)
@@ -275,16 +361,33 @@ private fun PlayerPage(
 }
 
 @Composable
-private fun BigCover(url: String?, colors: PlayerColors) {
+private fun BigCover(model: Any?, songKey: String, playing: Boolean, colors: PlayerColors) {
     val shape = RoundedCornerShape(32.dp)
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(colors.tonal),
-        contentAlignment = Alignment.Center
-    ) {
-        if (url.isNullOrBlank()) {
-            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(96.dp))
-        } else {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    // Paused, the cover draws back a little; playing, it springs out again
+    val scale by animateFloatAsState(
+        targetValue = if (playing) 1f else 0.9f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "cover scale"
+    )
+    val corner by animateDpAsState(if (playing) 32.dp else 44.dp, spring(stiffness = Spring.StiffnessLow), label = "cover corner")
+    AnimatedContent(
+        targetState = songKey to model,
+        transitionSpec = {
+            (fadeIn(tween(420)) + scaleIn(tween(420, easing = FastOutSlowInEasing), initialScale = 0.9f)) togetherWith
+                (fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 1.04f))
+        },
+        label = "cover"
+    ) { (_, cover) ->
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(RoundedCornerShape(corner)).background(colors.tonal),
+            contentAlignment = Alignment.Center
+        ) {
+            if (cover == null || (cover is String && cover.isBlank())) {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(96.dp))
+            } else {
+                AsyncImage(model = cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -321,18 +424,34 @@ private fun Transport(isPlaying: Boolean, colors: PlayerColors, player: PlayerCo
             shape = RoundedCornerShape(36.dp),
             modifier = Modifier.weight(1f).height(76.dp)
         ) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp)) }
+        val playCorner by animateDpAsState(if (isPlaying) 28.dp else 44.dp, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "play corner")
+        val playWeight by animateFloatAsState(if (isPlaying) 1.0f else 1.25f, spring(stiffness = Spring.StiffnessMediumLow), label = "play width")
+        val playColor by animateColorAsState(
+            if (isPlaying) lerp(colors.light, Color(0xFFFFB3DA), 0.7f) else colors.light,
+            tween(350),
+            label = "play colour"
+        )
         Squircle(
             onClick = { player.togglePlayPause() },
-            container = colors.light,
-            shape = RoundedCornerShape(32.dp),
-            modifier = Modifier.weight(1.15f).height(88.dp)
+            container = playColor,
+            shape = RoundedCornerShape(playCorner),
+            modifier = Modifier.weight(playWeight).height(88.dp)
         ) {
-            Icon(
-                if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Play or pause",
-                tint = colors.onLight,
-                modifier = Modifier.size(44.dp)
-            )
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (scaleIn(spring(Spring.DampingRatioMediumBouncy), initialScale = 0.4f) + fadeIn(tween(160))) togetherWith
+                        (scaleOut(tween(140), targetScale = 0.4f) + fadeOut(tween(120)))
+                },
+                label = "play icon"
+            ) { playing ->
+                Icon(
+                    if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play or pause",
+                    tint = colors.onLight,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
         }
         Squircle(
             onClick = { player.next() },

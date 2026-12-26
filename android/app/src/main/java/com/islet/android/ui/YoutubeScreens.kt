@@ -178,7 +178,7 @@ private fun SongList(
     onDownload: (YtSong) -> Unit,
     onAddToPlaylist: (YtSong) -> Unit
 ) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalBarClearance.current)) {
         if (header != null) item(key = "header") { header() }
         items(songs.size, key = { songs[it].videoId }) { index ->
             val song = songs[index]
@@ -412,7 +412,7 @@ fun DownloadsScreen(
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBarClearance.current)) {
             item(key = "summary") {
                 Text(
                     buildString {

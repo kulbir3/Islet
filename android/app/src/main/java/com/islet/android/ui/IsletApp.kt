@@ -1,5 +1,10 @@
 package com.islet.android.ui
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
@@ -140,23 +145,15 @@ fun IsletApp() {
         NavItem("Library", badge = activeCount) { color -> Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = color) }
     )
 
+    // The bars float over the screens; this is how tall they are, so the lists can leave room at the end
+    val density = LocalDensity.current
+    var barHeight by remember { mutableStateOf(0.dp) }
+
     Box(Modifier.fillMaxSize().background(IsletColors.Midnight)) {
+        CompositionLocalProvider(LocalBarClearance provides barHeight) {
         Scaffold(
             containerColor = Color.Transparent,
-            contentColor = IsletColors.Text,
-            snackbarHost = { SnackbarHost(snackbar) },
-            bottomBar = {
-                Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
-                    now?.let {
-                        MiniPlayer(it, services.player, onOpen = { showPlayer = true })
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    FloatingNavBar(selected = tab, items = navItems, tint = tint) { index ->
-                        tab = index
-                        overlay = null
-                    }
-                }
-            }
+            contentColor = IsletColors.Text
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 AnimatedContent(
@@ -232,6 +229,24 @@ fun IsletApp() {
                 }
                 }
                 }
+            }
+        }
+
+        }
+
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight))
+
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barHeight = with(density) { it.height.toDp() } }
+                .navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 8.dp)
+        ) {
+            now?.let {
+                MiniPlayer(it, services.player, onOpen = { showPlayer = true })
+                Spacer(Modifier.height(8.dp))
+            }
+            FloatingNavBar(selected = tab, items = navItems, tint = tint) { index ->
+                tab = index
+                overlay = null
             }
         }
 

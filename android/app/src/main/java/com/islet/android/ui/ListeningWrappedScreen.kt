@@ -70,7 +70,7 @@ private fun WrappedList(stats: ListeningStats, onBack: () -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(IsletColors.Accent.copy(alpha = 0.25f), IsletColors.Midnight, IsletColors.Surface))),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 36.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 36.dp + LocalBarClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {

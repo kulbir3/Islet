@@ -154,7 +154,7 @@ fun LibraryScreen(
         ) {
             when (section) {
                 LibrarySection.SONGS -> SongsPanel(vm, onOpenSearch, onAddToPlaylist, onMessage)
-                LibrarySection.PLAYLISTS -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                LibrarySection.PLAYLISTS -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                     item(key = "new") {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                             AccentPill("New playlist", Icons.Rounded.Add) { creating = true }
@@ -224,7 +224,7 @@ private fun SongsPanel(
             } else {
                 // Items above the songs, so the locate button knows where the list really starts
                 val headerItems = if (current.limited) 2 else 1
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                     if (current.limited) {
                         item(key = "permission") { AudioPermissionCard(audio, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
                     }
@@ -314,7 +314,7 @@ private fun FavoritesPanel(
     if (favorites.isEmpty()) {
         Centered("Songs you like from YouTube Music will appear here.")
     } else {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
             itemsIndexed(favorites, key = { _, song -> song.videoId }) { index, song ->
                 SongRow(
                     song = song,
@@ -339,7 +339,7 @@ private fun AlbumsPanel(vm: LibraryViewModel, onOpen: (String) -> Unit) {
             if (albums.isEmpty()) {
                 Centered("Albums of the songs you download show up here.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                     items(albums, key = { "al_" + it.name }) { album -> AlbumRow(album) { onOpen(album.name) } }
                 }
             }
@@ -357,7 +357,7 @@ private fun ArtistsPanel(vm: LibraryViewModel, onOpen: (String) -> Unit) {
             if (artists.isEmpty()) {
                 Centered("Artists of the songs you download show up here.")
             } else {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                     items(artists, key = { "ar_" + it.name }) { artist -> ArtistRow(artist) { onOpen(artist.name) } }
                 }
             }
@@ -545,7 +545,7 @@ fun CollectionScreen(
             SoftPill("Shuffle", Icons.Rounded.Shuffle) { vm.playLocal(songs.shuffled(), 0) }
         }
         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)).background(IsletColors.Surface)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp + LocalBarClearance.current)) {
                 items(songs, key = { it.key }) { song ->
                     LocalSongRow(
                         song = song,

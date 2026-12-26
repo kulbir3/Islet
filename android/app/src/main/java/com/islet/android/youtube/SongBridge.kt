@@ -12,7 +12,7 @@ val YtSong.isLocal: Boolean get() = localUri != null
 
 /** The picture inside this song's own file, for a local song with no saved cover. */
 val YtSong.songArt: SongArt?
-    get() = if (localUri != null && thumbnailUrl == null && mediaId > 0) SongArt(mediaId, localUri, modifiedAtMs) else null
+    get() = if (localUri != null && thumbnailUrl == null && mediaId > 0) SongArt(mediaId, localUri, modifiedAtMs, artist, title) else null
 
 /** What to draw as this song's cover: an address, a saved file, or the picture inside the file. */
 val YtSong.cover: Any?
